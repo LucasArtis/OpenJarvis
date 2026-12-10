@@ -61,6 +61,9 @@ rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)
 - Pedido: Jarvis igual ao do filme, controlando o computador e mostrando textos e imagens na tela.
 - Escolhas do usuário: todas as ações (apps/sites, pesquisa, sistema, arquivos/comandos); **só ações arriscadas
   pedem confirmação** (comandos e escrever arquivos); cérebro local **qwen3.5:9b**.
+- Visual (10/12): redesenhado no estilo "bolha de vidro/cromo" (referência Tekuma): fundo cinza claro, linha
+  central de textos, bolha 3D em WebGL que ondula com a voz, vira cápsula com a frase falada e moldura com a imagem;
+  demais painéis em cartões de vidro fosco.
 - Arquivos: `hud/jarvis_hud.py` (servidor FastAPI em 127.0.0.1:8765, usa o Python do OpenJarvis e o Ollama com
   ferramentas) e `hud/hud.html` (tela cheia: esfera, relógio, medidores ao vivo, painéis com imagens/listas/clima,
   janela de autorização). Atalhos: `jarvis-hud.ps1` (Windows, abre no Edge em tela cheia) e `jarvis-hud.sh`.

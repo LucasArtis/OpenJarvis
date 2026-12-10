@@ -5,259 +5,335 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>J.A.R.V.I.S.</title>
 <style>
-  :root { --c: 0, 210, 255; --a: 255, 170, 40; --bg: #01060b; }
+  :root {
+    --bg: #ebebeb; --ink: #141414; --ink2: rgba(20,20,20,.55); --ink3: rgba(20,20,20,.32);
+    --mono: "Cascadia Mono", "SF Mono", "JetBrains Mono", Consolas, monospace;
+    --sans: "Segoe UI Variable Display", "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+  }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: #d6f4ff; overflow: hidden;
-    font-family: "Segoe UI", "SF Pro Display", system-ui, sans-serif; }
-  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    background:
-      radial-gradient(ellipse at center, rgba(0,120,180,.16), transparent 60%),
-      linear-gradient(rgba(var(--c),.05) 1px, transparent 1px) 0 0/44px 44px,
-      linear-gradient(90deg, rgba(var(--c),.05) 1px, transparent 1px) 0 0/44px 44px; }
-  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 9;
-    background: repeating-linear-gradient(transparent 0 2px, rgba(0,0,0,.18) 2px 3px); opacity: .35; }
-  .hud { position: relative; z-index: 1; height: 100%; display: grid;
-    grid-template-columns: 300px 1fr 400px; grid-template-rows: 64px 1fr 96px; gap: 14px; padding: 14px 18px; }
-  header { grid-column: 1 / 4; display: flex; align-items: center; justify-content: space-between;
-    border-bottom: 1px solid rgba(var(--c),.25); padding: 0 6px; }
-  .logo { font-size: 20px; letter-spacing: .55em; color: rgb(var(--c)); text-shadow: 0 0 12px rgba(var(--c),.7); }
-  .relogio { text-align: right; font-variant-numeric: tabular-nums; }
-  .relogio b { font-size: 26px; font-weight: 300; letter-spacing: .08em; color: #fff; }
-  .relogio small { display: block; font-size: 12px; letter-spacing: .2em; color: rgba(var(--c),.8); text-transform: uppercase; }
-  .col { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-  .box { border: 1px solid rgba(var(--c),.28); background: rgba(0,30,50,.35); border-radius: 4px; padding: 12px 14px;
-    position: relative; backdrop-filter: blur(3px); }
-  .box::before, .box::after { content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid rgb(var(--c)); }
-  .box::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; }
-  .box::after { bottom: -2px; right: -2px; border-left: 0; border-top: 0; }
-  .rot { font-size: 11px; letter-spacing: .3em; color: rgba(var(--c),.85); text-transform: uppercase; margin-bottom: 8px; }
-  .aneis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .anel { text-align: center; font-size: 11px; letter-spacing: .15em; color: rgba(var(--c),.8); }
-  .anel svg { width: 100%; max-width: 110px; }
-  .anel text { fill: #fff; font-size: 20px; font-weight: 300; }
-  canvas#rede { width: 100%; height: 70px; }
-  .lin { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 0; border-bottom: 1px dashed rgba(var(--c),.12); }
-  .lin span:last-child { color: #fff; font-variant-numeric: tabular-nums; }
-  .flash { animation: flash 1.2s ease 2; }
-  @keyframes flash { 50% { box-shadow: 0 0 30px rgba(var(--c),.6); } }
-  #centro { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
-  #orb { width: min(58vh, 92%); aspect-ratio: 1; cursor: pointer; }
-  #estado { margin-top: 6px; font-size: 13px; letter-spacing: .45em; text-transform: uppercase; color: rgb(var(--c));
-    text-shadow: 0 0 10px rgba(var(--c),.6); min-height: 18px; }
-  #acoes { position: absolute; top: 6px; left: 0; right: 0; text-align: center; font-size: 13px; color: rgba(var(--a),.95);
-    letter-spacing: .12em; min-height: 18px; }
-  #fala { width: 100%; max-width: 760px; margin-top: 12px; text-align: center; font-size: 18px; line-height: 1.45; min-height: 52px; }
-  #fala .eu { color: rgba(255,255,255,.5); font-size: 15px; display: block; margin-bottom: 4px; }
-  #paineis { overflow-y: auto; padding-right: 4px; }
-  .card { animation: entra .45s cubic-bezier(.2,.9,.3,1.2); }
-  @keyframes entra { from { opacity: 0; transform: translateX(60px) scale(.96); } }
-  .card .fechar { position: absolute; top: 6px; right: 10px; cursor: pointer; color: rgba(var(--c),.7); font-size: 16px; }
-  .card h3 { margin: 0 22px 8px 0; font-weight: 500; font-size: 16px; color: #fff; }
-  .card p { margin: 0; font-size: 14px; line-height: 1.5; color: #cdeefc; }
-  .card img { width: 100%; max-height: 240px; object-fit: cover; border-radius: 3px; margin-bottom: 10px;
-    border: 1px solid rgba(var(--c),.3); filter: saturate(1.1) contrast(1.05); }
-  .card pre { margin: 0; max-height: 260px; overflow: auto; font: 12px/1.45 Consolas, "SF Mono", monospace; color: #a9ffcf;
-    white-space: pre-wrap; word-break: break-word; }
-  .card a { color: rgb(var(--c)); text-decoration: none; }
-  .item { display: block; padding: 7px 0; border-bottom: 1px dashed rgba(var(--c),.18); }
-  .item b { display: block; font-weight: 500; font-size: 14px; color: #fff; }
-  .item small { font-size: 12px; color: #a8d8ea; }
-  .temp { font-size: 52px; font-weight: 200; color: #fff; line-height: 1; }
-  .dias { display: flex; gap: 8px; margin-top: 10px; }
-  .dias div { flex: 1; text-align: center; font-size: 12px; border: 1px solid rgba(var(--c),.2); padding: 6px 2px; }
-  footer { grid-column: 1 / 4; display: flex; gap: 12px; align-items: center; }
-  #texto { flex: 1; height: 50px; background: rgba(0,30,50,.5); border: 1px solid rgba(var(--c),.4); color: #fff;
-    font-size: 16px; padding: 0 16px; border-radius: 3px; outline: none; }
-  #texto:focus { box-shadow: 0 0 16px rgba(var(--c),.35); }
-  footer button { height: 50px; padding: 0 18px; background: rgba(var(--c),.12); border: 1px solid rgba(var(--c),.5);
-    color: #fff; font-size: 14px; letter-spacing: .12em; border-radius: 3px; cursor: pointer; }
-  footer button.on { background: rgba(var(--c),.35); box-shadow: 0 0 18px rgba(var(--c),.5); }
-  footer label { font-size: 13px; color: rgba(var(--c),.9); display: flex; gap: 6px; align-items: center; white-space: nowrap; }
-  #modal { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--sans);
+    -webkit-font-smoothing: antialiased; }
+  .mono { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+
+  /* manchas suaves no fundo: dão algo para o vidro desfocar */
+  .mancha { position: fixed; border-radius: 50%; filter: blur(70px); pointer-events: none; z-index: 0; }
+  #m1 { width: 46vw; height: 46vw; left: -8vw; top: 40vh; background: radial-gradient(circle, #ffffff, transparent 70%); animation: deriva1 38s ease-in-out infinite alternate; }
+  #m2 { width: 40vw; height: 40vw; right: -6vw; top: -12vh; background: radial-gradient(circle, #d2d2d2, transparent 70%); animation: deriva2 44s ease-in-out infinite alternate; }
+  @keyframes deriva1 { to { transform: translate(18vw, -22vh) scale(1.15); } }
+  @keyframes deriva2 { to { transform: translate(-16vw, 30vh) scale(.9); } }
+
+  canvas#bolha { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; }
+
+  /* linha central, como na referência */
+  #linha { position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); z-index: 3; pointer-events: none;
+    display: flex; align-items: center; padding: 0 56px; }
+  #logo { font-weight: 700; font-size: 25px; letter-spacing: .2em; flex: 0 0 auto; }
+  #rotulos { display: flex; gap: 30px; margin-left: 17vw; transition: opacity .6s, filter .6s; }
+  #relogio { margin-left: auto; text-align: right; }
+  body.expandida #rotulos { opacity: 0; filter: blur(6px); }
+
+  /* topo e rodapé */
+  .canto { position: fixed; z-index: 3; color: var(--ink2); }
+  #topoE { top: 30px; left: 56px; } #topoD { top: 30px; right: 56px; text-align: right; }
+  #topoE span { margin-right: 22px; } #topoD span { margin-left: 22px; }
+  #topoE b, #topoD b { color: var(--ink); font-weight: 400; }
+  .pisca { animation: pisca 1s 2; } @keyframes pisca { 50% { opacity: .2; } }
+
+  #estado { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); color: var(--ink2); display: flex; gap: 10px; align-items: center; }
+  #estado i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink); opacity: .25; }
+  body.ouvindo #estado i { opacity: 1; animation: pulsa 1.2s infinite; }
+  body.pensando #estado i { opacity: 1; animation: pulsa .35s infinite; }
+  @keyframes pulsa { 50% { transform: scale(1.9); opacity: .35; } }
+
+  #legenda { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); width: min(620px, 80vw); text-align: center;
+    font-size: 15px; line-height: 1.5; color: var(--ink); opacity: 0; transition: opacity .5s; }
+  #legenda.on { opacity: 1; }
+  #legenda small { display: block; color: var(--ink2); margin-bottom: 6px; }
+
+  /* conteúdo dentro da bolha */
+  #dentro { position: fixed; z-index: 2; display: flex; align-items: center; justify-content: center; text-align: center;
+    pointer-events: none; opacity: 0; filter: blur(8px); transition: opacity .45s, filter .45s; overflow: hidden; }
+  #dentro.on { opacity: 1; filter: none; }
+  #dentro .frase { font-size: 24px; font-weight: 300; line-height: 1.35; letter-spacing: -.005em; color: var(--ink); padding: 0 40px; }
+  #dentro img { position: absolute; inset: 16px; width: calc(100% - 32px); height: calc(100% - 32px); object-fit: cover;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.6), 0 6px 24px rgba(0,0,0,.18); }
+  #dentro::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(160deg, rgba(255,255,255,.55), rgba(255,255,255,0) 35%, rgba(255,255,255,0) 70%, rgba(255,255,255,.25)); }
+  #medida { position: fixed; left: -9999px; top: 0; max-width: 620px; font-size: 24px; font-weight: 300; line-height: 1.35; }
+
+  /* cartões de vidro */
+  #cartoes { position: fixed; z-index: 4; right: 56px; bottom: 96px; width: 360px; display: flex; flex-direction: column; gap: 14px; }
+  .vidro { background: rgba(255,255,255,.32); backdrop-filter: blur(26px) saturate(1.5); -webkit-backdrop-filter: blur(26px) saturate(1.5);
+    border: 1px solid rgba(255,255,255,.75); border-radius: 22px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.08), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(0,0,0,.04); }
+  .cartao { padding: 18px 20px; max-height: 40vh; overflow: auto; position: relative; animation: surge .7s cubic-bezier(.2,.9,.25,1.15); }
+  .cartao.sai { animation: some .5s forwards; }
+  @keyframes surge { from { opacity: 0; transform: translateY(30px) scale(.9); filter: blur(10px); } }
+  @keyframes some { to { opacity: 0; transform: translateY(-10px) scale(.96); filter: blur(8px); } }
+  .cartao .x { position: absolute; top: 16px; right: 18px; cursor: pointer; color: var(--ink3); }
+  .cartao .tit { font-size: 17px; font-weight: 500; margin: 6px 0 8px; padding-right: 20px; }
+  .cartao p { margin: 0; font-size: 14px; line-height: 1.5; color: #333; white-space: pre-wrap; }
+  .cartao pre { margin: 0; font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; color: #222; }
+  .cartao a { color: inherit; text-decoration: none; display: block; padding: 8px 0; border-top: 1px solid rgba(0,0,0,.07); }
+  .cartao a b { display: block; font-weight: 500; font-size: 14px; } .cartao a small { color: #555; font-size: 12px; }
+  .temp { font-size: 64px; font-weight: 200; line-height: 1; letter-spacing: -.03em; }
+  .dias { display: flex; gap: 8px; margin-top: 14px; } .dias div { flex: 1; text-align: center; padding: 8px 2px; border-radius: 12px; background: rgba(255,255,255,.4); }
+
+  /* rodapé */
+  #rodape { position: fixed; z-index: 4; left: 56px; right: 56px; bottom: 30px; display: flex; align-items: center; gap: 28px; color: var(--ink2); }
+  #voce { flex: 0 1 30%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #texto { flex: 1; background: transparent; border: 0; border-bottom: 1px solid var(--ink3); outline: none; padding: 8px 2px; color: var(--ink);
+    font: 12px var(--mono); letter-spacing: .05em; }
+  #texto::placeholder { color: var(--ink3); text-transform: uppercase; }
+  #rodape button, #rodape label { background: none; border: 0; color: var(--ink2); cursor: pointer; padding: 0; display: flex; gap: 6px; align-items: center;
+    font: inherit; letter-spacing: inherit; text-transform: inherit; white-space: nowrap; }
+  #rodape button:hover, #rodape label:hover { color: var(--ink); }
+
+  /* autorização */
+  #modal { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center; background: rgba(235,235,235,.25); }
   #modal.on { display: flex; }
-  #modal .box { width: min(640px, 90vw); border-color: rgba(var(--a),.7); }
-  #modal .box::before, #modal .box::after { border-color: rgb(var(--a)); }
-  #modal h2 { margin: 0 0 10px; color: rgb(var(--a)); font-weight: 400; letter-spacing: .2em; font-size: 16px; }
-  #modal pre { background: #000; padding: 12px; color: #ffd28a; white-space: pre-wrap; max-height: 300px; overflow: auto; }
-  #modal .bts { display: flex; gap: 12px; margin-top: 14px; }
-  #modal button { flex: 1; height: 48px; font-size: 15px; letter-spacing: .15em; cursor: pointer; border-radius: 3px; color: #fff; }
-  #sim { background: rgba(0,200,120,.25); border: 1px solid #00c878; }
-  #nao { background: rgba(255,60,60,.2); border: 1px solid #ff5050; }
-  #inicio { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: radial-gradient(circle, rgba(0,40,70,.85), #000); cursor: pointer; }
-  #inicio b { font-size: 34px; letter-spacing: .6em; color: rgb(var(--c)); text-shadow: 0 0 24px rgba(var(--c),.8); font-weight: 300; }
-  #inicio span { margin-top: 18px; letter-spacing: .3em; font-size: 13px; color: #9fdcf2; }
+  #modal .vidro { width: min(600px, 90vw); padding: 28px 30px; animation: surge .6s cubic-bezier(.2,.9,.25,1.15); }
+  #modal h2 { margin: 6px 0 14px; font-weight: 400; font-size: 22px; }
+  #modal pre { margin: 0; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.55); font: 13px/1.5 var(--mono);
+    white-space: pre-wrap; max-height: 280px; overflow: auto; }
+  #modal .bts { display: flex; gap: 12px; margin-top: 18px; }
+  #modal button { flex: 1; height: 46px; border-radius: 23px; cursor: pointer; font: 12px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  #sim { background: var(--ink); color: #fff; border: 0; } #nao { background: transparent; border: 1px solid var(--ink3); color: var(--ink); }
 </style>
 </head>
 <body>
-<div id="inicio"><b>J.A.R.V.I.S.</b><span>CLIQUE PARA INICIAR</span></div>
-<div class="hud">
-  <header>
-    <div class="logo">J.A.R.V.I.S.</div>
-    <div id="saud" style="letter-spacing:.2em;color:rgba(var(--c),.8);font-size:13px"></div>
-    <div class="relogio"><b id="hora">--:--:--</b><small id="data"></small></div>
-  </header>
+<div class="mancha" id="m1"></div><div class="mancha" id="m2"></div>
+<canvas id="bolha"></canvas>
+<div id="dentro"></div><div id="medida"></div>
 
-  <section class="col">
-    <div class="box" id="sis">
-      <div class="rot">Sistema</div>
-      <div class="aneis">
-        <div class="anel" id="a-cpu"></div><div class="anel" id="a-mem"></div>
-        <div class="anel" id="a-disco"></div><div class="anel" id="a-bat"></div>
-      </div>
-    </div>
-    <div class="box"><div class="rot">Rede</div><canvas id="rede" width="540" height="140"></canvas>
-      <div class="lin"><span>↓ Download</span><span id="r-d">-</span></div>
-      <div class="lin"><span>↑ Upload</span><span id="r-u">-</span></div></div>
-    <div class="box" style="flex:1;min-height:0;overflow:hidden"><div class="rot">Diagnóstico</div><div id="diag"></div></div>
-  </section>
-
-  <section id="centro">
-    <div id="acoes"></div>
-    <canvas id="orb" width="900" height="900"></canvas>
-    <div id="estado">Em espera</div>
-    <div id="fala"></div>
-  </section>
-
-  <section class="col" id="paineis"></section>
-
-  <footer>
-    <button id="mic">🎙 OUVINDO</button>
-    <input id="texto" placeholder="Digite um comando para o Jarvis… (ou fale: &quot;Jarvis, …&quot;)" autocomplete="off">
-    <label><input type="checkbox" id="wake" checked> só quando eu disser "Jarvis"</label>
-  </footer>
+<div id="linha">
+  <div id="logo">J.A.R.V.I.S.</div>
+  <div id="rotulos" class="mono"><span>Assistente pessoal</span><span id="paraquem"></span></div>
+  <div id="relogio" class="mono"></div>
 </div>
 
-<div id="modal"><div class="box">
-  <h2>AUTORIZAÇÃO NECESSÁRIA</h2>
-  <div id="m-desc" style="margin-bottom:10px"></div>
+<div class="canto mono" id="topoE"><span>CPU <b id="s-cpu">--</b></span><span>Memória <b id="s-mem">--</b></span><span>Disco <b id="s-disco">--</b></span></div>
+<div class="canto mono" id="topoD"><span>Rede <b id="s-rede">--</b></span><span>Bateria <b id="s-bat">--</b></span><span id="s-maq"></span></div>
+
+<div id="estado" class="mono"><i></i><span id="estado-t">Clique para iniciar</span></div>
+<div id="legenda"></div>
+<div id="cartoes"></div>
+
+<div id="rodape" class="mono">
+  <div id="voce"></div>
+  <input id="texto" placeholder="Escreva um comando, ou diga “Jarvis, …”" autocomplete="off">
+  <label><input type="checkbox" id="wake" checked> Só com “Jarvis”</label>
+  <button id="mic">Microfone: ativo</button>
+</div>
+
+<div id="modal"><div class="vidro">
+  <div class="mono" style="color:var(--ink2)">Autorização necessária</div>
+  <h2 id="m-desc"></h2>
   <pre id="m-cmd"></pre>
-  <div style="font-size:13px;color:#9fdcf2;margin-top:8px">Diga "sim" ou "não", ou clique.</div>
-  <div class="bts"><button id="sim">AUTORIZAR</button><button id="nao">NEGAR</button></div>
+  <div class="mono" style="color:var(--ink2);margin-top:12px">Diga “sim” ou “não”, ou clique</div>
+  <div class="bts"><button id="nao">Negar</button><button id="sim">Autorizar</button></div>
 </div></div>
 
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 const NOME = localStorage.getItem("hud-nome") || "senhor";
-let history = [];
-let state = "idle", running = false, micOn = true;
-let ctx, analyser, micStream, micSrc, level = 0, outLevel = 0;
-let playing = null, followUpUntil = 0, confirmando = null;
+$("paraquem").textContent = "Para o " + NOME;
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
-// ---------------- relógio e saudação ----------------
-function tickRelogio() {
+// =================== bolha (WebGL, raymarching) ===================
+const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
+const FS = `
+precision highp float;
+uniform vec2 uC; uniform float uR, uT, uLevel, uThink, uMorph; uniform vec3 uBox;
+float wob(vec3 p, float t){
+  return sin(p.x*2.1+t)*sin(p.y*2.4+t*1.3)*sin(p.z*1.9+t*.7)*.6
+       + sin(p.x*4.3-t*1.7+p.y*2.)*sin(p.z*3.7+t*1.1)*.25
+       + sin(p.y*7.1+t*2.3+p.x*3.)*.06;
+}
+float sdBox(vec3 p, vec3 b, float r){ vec3 q = abs(p) - (b - r); return length(max(q,0.)) + min(max(q.x,max(q.y,q.z)),0.) - r; }
+float mapa(vec3 p){
+  float t = uT*(.55 + uThink*2.2);
+  float esfera = length(p) - 1.;
+  float caixa = sdBox(p, vec3(uBox.x, uBox.y, max(.45, uBox.z)), uBox.z);
+  float d = mix(esfera, caixa, uMorph);
+  float amp = (.028 + uLevel*.24 + uThink*.05) * (1. - .8*uMorph);
+  return d + wob(p*1.35, t)*amp;
+}
+mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,-s,s,c); }
+float ambiente(vec3 d){
+  d.xz = rot(uT*.12) * d.xz; d.xy = rot(sin(uT*.07)*.4) * d.xy;
+  float v = .93 + .05*d.y;
+  v -= .85*smoothstep(.13, 0., abs(d.y + .32 + .07*sin(d.x*4. + uT*.4)));
+  v -= .6 *smoothstep(.07, 0., abs(d.x*.8 + d.y*.6 - .55 + .05*sin(d.z*5. + uT*.3)));
+  v -= .45*smoothstep(.05, 0., abs(d.x*.5 - d.y*.85 + .62));
+  v -= .55*smoothstep(-.65, -1., d.y);
+  v += .06*smoothstep(.5, 1., d.y);
+  return clamp(v, 0., 1.);
+}
+vec3 normal(vec3 p){
+  vec2 e = vec2(.0015, -.0015);
+  return normalize(e.xyy*mapa(p+e.xyy) + e.yyx*mapa(p+e.yyx) + e.yxy*mapa(p+e.yxy) + e.xxx*mapa(p+e.xxx));
+}
+void main(){
+  vec2 uv = (gl_FragCoord.xy - uC) / uR;
+  float bx = max(1., uBox.x*uMorph + (1.-uMorph)) + .45, by = max(1., uBox.y*uMorph + (1.-uMorph)) + .45;
+  if (abs(uv.x) > bx || abs(uv.y) > by) { gl_FragColor = vec4(0.); return; }
+  vec3 ro = vec3(uv, 3.), rd = vec3(0., 0., -1.);
+  float t = 0., md = 1e3; bool hit = false;
+  for (int i = 0; i < 70; i++) {
+    float d = mapa(ro + rd*t); md = min(md, d);
+    if (d < .001) { hit = true; break; }
+    t += d*.75; if (t > 6.) break;
+  }
+  float px = 1.4 / uR;
+  if (!hit) { float a = 1. - smoothstep(0., px, md); gl_FragColor = vec4(vec3(.36*a), a*.9); return; }
+  vec3 p = ro + rd*t, n = normal(p);
+  float fres = pow(1. - max(dot(n, -rd), 0.), 2.6);
+  float refl = ambiente(reflect(rd, n));
+  float refr = ambiente(refract(rd, n, .76)) * .985;
+  float c = mix(refr, refl, .12 + .88*fres);
+  c *= 1. - .5*smoothstep(.86, 1., fres);
+  c += .28*pow(max(dot(reflect(rd, n), normalize(vec3(-.45, .6, .65))), 0.), 36.);
+  c += .12*pow(max(dot(reflect(rd, n), normalize(vec3(.6, -.2, .75))), 0.), 18.);
+  gl_FragColor = vec4(vec3(c, c, c*1.012), 1.);
+}`;
+const cv = $("bolha");
+const gl = cv.getContext("webgl", { premultipliedAlpha: true, antialias: false, alpha: true });
+let U = {}, DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+function compila(tipo, src) { const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+if (gl) {
+  const pr = gl.createProgram(); gl.attachShader(pr, compila(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, compila(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(pr); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  ["uC", "uR", "uT", "uLevel", "uThink", "uMorph", "uBox"].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+}
+function redimensiona() { cv.width = innerWidth * DPR; cv.height = innerHeight * DPR; gl && gl.viewport(0, 0, cv.width, cv.height); }
+addEventListener("resize", redimensiona); redimensiona();
+
+// forma atual (F) e alvo (A); a atual persegue o alvo como uma mola
+const F = { morph: 0, hw: 1, hh: 1, rr: 1, nivel: 0, pensa: 0 };
+const A = { morph: 0, hw: 1, hh: 1, rr: 1, pensa: 0 };
+let level = 0, outLevel = 0, modo = "orb";
+const raio = () => Math.min(innerHeight * .31, innerWidth * .2);
+const t0 = performance.now();
+function quadro(now) {
+  const t = (now - t0) / 1000, R = raio();
+  for (const k of ["morph", "hw", "hh", "rr", "pensa"]) F[k] += (A[k] - F[k]) * (k === "morph" ? .06 : .08);
+  F.nivel += (Math.max(level, outLevel) - F.nivel) * .25; outLevel *= .9;
+  const cx = innerWidth / 2 + Math.sin(t * .31) * 6, cy = innerHeight / 2 + Math.sin(t * .23) * 8;
+  if (gl) {
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(U.uC, cx * DPR, (innerHeight - cy) * DPR); gl.uniform1f(U.uR, R * DPR); gl.uniform1f(U.uT, t);
+    gl.uniform1f(U.uLevel, F.nivel); gl.uniform1f(U.uThink, F.pensa); gl.uniform1f(U.uMorph, F.morph);
+    gl.uniform3f(U.uBox, F.hw, F.hh, F.rr); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  // o conteúdo de dentro acompanha a forma
+  const w = 2 * F.hw * R, h = 2 * F.hh * R, d = $("dentro");
+  d.style.left = (cx - w / 2) + "px"; d.style.top = (cy - h / 2) + "px"; d.style.width = w + "px"; d.style.height = h + "px";
+  d.style.borderRadius = (F.rr * R) + "px";
+  d.classList.toggle("on", modo !== "orb" && F.morph > .9);
+  const metade = R * (1 - F.morph) + F.hh * R * F.morph;
+  $("estado").style.top = (cy + metade + 34) + "px";
+  $("legenda").style.top = (cy + metade + 64) + "px";
+  requestAnimationFrame(quadro);
+}
+requestAnimationFrame(quadro);
+
+function viraOrb() { modo = "orb"; A.morph = 0; A.hw = 1; A.hh = 1; A.rr = 1; document.body.classList.remove("expandida"); }
+function viraFrase(texto) {
+  const R = raio(), m = $("medida"); m.textContent = texto;
+  const maxW = Math.min(620, innerWidth * .62 - 80); m.style.maxWidth = maxW + "px";
+  const w = Math.min(m.offsetWidth, maxW), h = m.offsetHeight;
+  A.hw = (w / 2 + 48) / R; A.hh = Math.max(.42, (h / 2 + 30) / R); A.rr = Math.min(A.hh, .55); A.morph = 1;
+  modo = "frase"; document.body.classList.add("expandida");
+  const d = $("dentro"); d.classList.remove("on"); d.innerHTML = "";
+  setTimeout(() => { if (modo === "frase") d.innerHTML = `<div class="frase">${esc(texto)}</div>`; }, 260);
+}
+function viraImagem(p) {
+  const img = new Image();
+  img.onload = () => {
+    const R = raio(), maxW = Math.min(560, innerWidth * .5), maxH = Math.min(340, innerHeight * .42);
+    const k = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight, 1.6);
+    const w = img.naturalWidth * k, h = img.naturalHeight * k;
+    modo = "imagem"; document.body.classList.add("expandida");
+    A.hw = (w / 2 + 16) / R; A.hh = (h / 2 + 16) / R; A.rr = Math.min(.22, A.hh * .5); A.morph = 1;
+    img.style.borderRadius = Math.max(6, A.rr * R - 16) + "px";
+    $("dentro").innerHTML = ""; $("dentro").appendChild(img);
+    tituloImagem = p.titulo || "";
+    legenda(`<small class="mono">${esc(tituloImagem)}</small>${esc((p.texto || "").split(/(?<=\.)\s/).slice(0, 2).join(" "))}`);
+  };
+  img.onerror = () => cartao(Object.assign({}, p, { tipo: "texto" }));
+  img.src = p.imagem;
+}
+let tituloImagem = "";
+function legenda(html) { const l = $("legenda"); if (!html) return l.classList.remove("on"); l.innerHTML = html; l.classList.add("on"); }
+
+// =================== relógio e sistema ===================
+function relogio() {
   const d = new Date();
-  $("hora").textContent = d.toLocaleTimeString("pt-BR");
-  $("data").textContent = d.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
-  const h = d.getHours();
-  $("saud").textContent = (h < 12 ? "BOM DIA" : h < 18 ? "BOA TARDE" : "BOA NOITE") + ", " + NOME.toUpperCase();
+  $("relogio").textContent = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + " — " +
+    d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "short" }).replace(/\./g, "");
 }
-setInterval(tickRelogio, 1000); tickRelogio();
-
-// ---------------- sistema ao vivo ----------------
-function anel(el, rotulo, v, extra) {
-  const r = 42, c = 2 * Math.PI * r, p = v == null ? 0 : Math.max(0, Math.min(100, v));
-  const cor = p > 85 ? "255,90,90" : p > 65 ? "255,170,40" : "0,210,255";
-  el.innerHTML = `<svg viewBox="0 0 110 110"><circle cx="55" cy="55" r="${r}" fill="none" stroke="rgba(0,210,255,.12)" stroke-width="7"/>
-    <circle cx="55" cy="55" r="${r}" fill="none" stroke="rgb(${cor})" stroke-width="7" stroke-linecap="round"
-      stroke-dasharray="${c * p / 100} ${c}" transform="rotate(-90 55 55)" style="transition:stroke-dasharray .8s"/>
-    <circle cx="55" cy="55" r="33" fill="none" stroke="rgba(0,210,255,.25)" stroke-dasharray="2 5"/>
-    <text x="55" y="61" text-anchor="middle">${v == null ? "--" : Math.round(v) + "%"}</text></svg>${rotulo}${extra ? "<br>" + extra : ""}`;
-}
-const rede = []; const rc = $("rede").getContext("2d");
-function desenhaRede() {
-  const W = 540, H = 140; rc.clearRect(0, 0, W, H);
-  const max = Math.max(50, ...rede.map(x => Math.max(x[0], x[1])));
-  [[0, "0,210,255"], [1, "255,170,40"]].forEach(([k, cor]) => {
-    rc.beginPath(); rc.strokeStyle = `rgb(${cor})`; rc.lineWidth = 2;
-    rede.forEach((x, i) => { const px = i * W / 59, py = H - 6 - (x[k] / max) * (H - 14); i ? rc.lineTo(px, py) : rc.moveTo(px, py); });
-    rc.stroke();
-  });
-}
-const kb = (v) => v > 1024 ? (v / 1024).toFixed(1) + " MB/s" : v.toFixed(0) + " KB/s";
-async function tickSistema() {
+setInterval(relogio, 1000); relogio();
+const kb = (v) => v > 1024 ? (v / 1024).toFixed(1) + " MB/s" : Math.round(v) + " KB/s";
+async function sistema() {
   try {
     const s = await (await fetch("/api/status")).json();
-    anel($("a-cpu"), "CPU", s.cpu, s.nucleos + " núcleos");
-    anel($("a-mem"), "MEMÓRIA", s.mem, s.mem_gb + "/" + s.mem_total_gb + " GB");
-    anel($("a-disco"), "DISCO", s.disco, s.disco_livre_gb + " GB livres");
-    anel($("a-bat"), "BATERIA", s.bateria, s.bateria == null ? "sem bateria" : s.na_tomada ? "na tomada" : "na bateria");
-    rede.push([s.rede_desce_kbs, s.rede_sobe_kbs]); if (rede.length > 60) rede.shift(); desenhaRede();
-    $("r-d").textContent = kb(s.rede_desce_kbs); $("r-u").textContent = kb(s.rede_sobe_kbs);
-    $("diag").innerHTML = [["Máquina", s.maquina], ["Sistema", s.sistema], ["Ligado há", s.ligado_ha_h + " h"]]
-      .concat(s.top_memoria.map(p => [p.nome, p.mb + " MB"]))
-      .map(([a, b]) => `<div class="lin"><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join("");
+    $("s-cpu").textContent = Math.round(s.cpu) + "%";
+    $("s-mem").textContent = s.mem_gb + "/" + s.mem_total_gb + " GB";
+    $("s-disco").textContent = s.disco_livre_gb + " GB livres";
+    $("s-rede").textContent = "↓" + kb(s.rede_desce_kbs) + " ↑" + kb(s.rede_sobe_kbs);
+    $("s-bat").textContent = s.bateria == null ? "—" : Math.round(s.bateria) + "%" + (s.na_tomada ? " ⚡" : "");
+    $("s-maq").textContent = s.maquina;
   } catch (e) {}
 }
-setInterval(tickSistema, 2000); tickSistema();
+setInterval(sistema, 2000); sistema();
 
-// ---------------- painéis dinâmicos ----------------
-function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
-function painel(p) {
-  if (p.tipo === "sistema") { $("sis").classList.remove("flash"); void $("sis").offsetWidth; $("sis").classList.add("flash"); return; }
-  const d = document.createElement("div"); d.className = "box card";
-  let h = `<span class="fechar">✕</span><div class="rot">${esc({ imagem: "Informação", lista: "Pesquisa", clima: "Clima",
-    codigo: "Terminal", texto: "Jarvis" }[p.tipo] || "Jarvis")}</div>`;
-  if (p.tipo === "imagem") {
-    h += (p.imagem ? `<img src="${esc(p.imagem)}" alt="">` : "") + `<h3>${esc(p.titulo)}</h3><p>${esc(p.texto)}</p>` +
-      (p.url ? `<p style="margin-top:8px"><a href="${esc(p.url)}" target="_blank">abrir artigo ↗</a></p>` : "");
-  } else if (p.tipo === "lista") {
-    h += `<h3>${esc(p.titulo)}</h3>` + (p.itens || []).map(i =>
-      `<a class="item" ${i.url ? `href="${esc(i.url)}" target="_blank"` : ""}><b>${esc(i.titulo)}</b><small>${esc(i.texto)}</small></a>`).join("");
+// =================== cartões de vidro ===================
+const ROTULO = { lista: "Pesquisa", clima: "Clima", codigo: "Terminal", texto: "Nota", imagem: "Informação" };
+function cartao(p) {
+  const c = document.createElement("div"); c.className = "vidro cartao";
+  let h = `<span class="x mono">✕</span><div class="mono" style="color:var(--ink2)">${ROTULO[p.tipo] || "Jarvis"}</div>`;
+  if (p.tipo === "lista") {
+    h += `<div class="tit">${esc(p.titulo)}</div>` + (p.itens || []).map(i =>
+      `<a ${i.url ? `href="${esc(i.url)}" target="_blank"` : ""}><b>${esc(i.titulo)}</b><small>${esc(i.texto)}</small></a>`).join("");
   } else if (p.tipo === "clima") {
-    h += `<h3>${esc(p.titulo)}</h3><div style="display:flex;gap:16px;align-items:center"><div class="temp">${Math.round(p.temp)}°</div>
+    h += `<div class="tit">${esc(p.titulo)}</div><div style="display:flex;gap:18px;align-items:center"><div class="temp">${Math.round(p.temp)}°</div>
       <p>${esc(p.desc)}<br>sensação ${Math.round(p.sensacao)}° · umidade ${p.umidade}%<br>vento ${p.vento} km/h</p></div>
-      <div class="dias">${(p.dias || []).map(x => `<div>${new Date(x.dia + "T12:00").toLocaleDateString("pt-BR", { weekday: "short" })}
-      <br><b>${Math.round(x.min)}°/${Math.round(x.max)}°</b><br>☂ ${x.chuva ?? 0}%</div>`).join("")}</div>`;
+      <div class="dias mono">${(p.dias || []).map(x => `<div>${new Date(x.dia + "T12:00").toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}
+      <br><b>${Math.round(x.min)}° / ${Math.round(x.max)}°</b><br>chuva ${x.chuva ?? 0}%</div>`).join("")}</div>`;
   } else if (p.tipo === "codigo") {
-    h += `<h3>${esc(p.titulo)}</h3><pre>${esc(p.texto)}</pre>`;
+    h += `<div class="tit">${esc(p.titulo)}</div><pre>${esc(p.texto)}</pre>`;
   } else {
-    h += `<h3>${esc(p.titulo)}</h3><p style="white-space:pre-wrap">${esc(p.texto)}</p>`;
+    h += `<div class="tit">${esc(p.titulo)}</div><p>${esc(p.texto)}</p>`;
   }
-  d.innerHTML = h; d.querySelector(".fechar").onclick = () => d.remove();
-  $("paineis").prepend(d);
-  while ($("paineis").children.length > 5) $("paineis").lastChild.remove();
+  c.innerHTML = h;
+  const tira = () => { c.classList.add("sai"); setTimeout(() => c.remove(), 500); };
+  c.querySelector(".x").onclick = tira; setTimeout(tira, 90000);
+  $("cartoes").appendChild(c);
+  while ($("cartoes").children.length > 2) $("cartoes").firstChild.remove();
+}
+function painel(p) {
+  if (p.tipo === "sistema") { for (const id of ["topoE", "topoD"]) { $(id).classList.remove("pisca"); void $(id).offsetWidth; $(id).classList.add("pisca"); } return; }
+  if (p.tipo === "imagem" && p.imagem) return viraImagem(p);
+  cartao(p);
 }
 
-// ---------------- esfera ----------------
-const cv = $("orb"), g = cv.getContext("2d"), t0 = performance.now();
-function draw(now) {
-  const t = (now - t0) / 1000, W = cv.width, c = W / 2;
-  g.clearRect(0, 0, W, W);
-  const amp = state === "speaking" ? outLevel : state === "listening" ? level : 0;
-  const base = state === "thinking" ? .55 + .2 * Math.sin(t * 6) : .6 + amp * 1.6;
-  const R = W * .17 * (1 + Math.min(amp, .6) * .35);
-  const halo = g.createRadialGradient(c, c, R * .2, c, c, R * 2.6);
-  halo.addColorStop(0, `rgba(0,200,255,${.32 * base})`); halo.addColorStop(1, "rgba(0,200,255,0)");
-  g.fillStyle = halo; g.beginPath(); g.arc(c, c, R * 2.6, 0, 7); g.fill();
-  const core = g.createRadialGradient(c, c, 0, c, c, R);
-  core.addColorStop(0, `rgba(230,252,255,${Math.min(1, base + .3)})`);
-  core.addColorStop(.5, `rgba(0,190,255,${.6 * Math.min(1, base + .2)})`); core.addColorStop(1, "rgba(0,120,200,.05)");
-  g.fillStyle = core; g.beginPath(); g.arc(c, c, R, 0, 7); g.fill();
-  [[1.35, .6, 24, 4], [1.62, -.35, 60, 2], [1.9, .2, 8, 7], [2.25, -.12, 120, 1.5]].forEach(([k, sp, n, lw], i) => {
-    const rr = R * k + (state === "listening" ? amp * 50 * (i + 1) : 0);
-    g.lineWidth = lw; g.strokeStyle = `rgba(0,210,255,${.22 + base * .45})`;
-    for (let j = 0; j < n; j++) { const a = t * sp * (state === "thinking" ? 4 : 1) + j * (Math.PI * 2 / n);
-      g.beginPath(); g.arc(c, c, rr, a, a + (Math.PI * 2 / n) * .6); g.stroke(); }
-  });
-  // marcações tipo mira
-  g.strokeStyle = "rgba(0,210,255,.35)"; g.lineWidth = 2;
-  for (let j = 0; j < 4; j++) { const a = j * Math.PI / 2 + t * .05;
-    g.beginPath(); g.moveTo(c + Math.cos(a) * R * 2.45, c + Math.sin(a) * R * 2.45);
-    g.lineTo(c + Math.cos(a) * R * 2.65, c + Math.sin(a) * R * 2.65); g.stroke(); }
-  if (amp > .01) {
-    g.beginPath(); g.lineWidth = 3; g.strokeStyle = "rgba(190,245,255,.85)";
-    for (let a = 0; a <= 360; a += 3) { const r = R * 1.12 + Math.sin(a * .3 + t * 12) * amp * 140 * Math.sin(a * .05 + t);
-      const x = c + r * Math.cos(a * Math.PI / 180), y = c + r * Math.sin(a * Math.PI / 180); a ? g.lineTo(x, y) : g.moveTo(x, y); }
-    g.stroke();
-  }
-  outLevel *= .9; requestAnimationFrame(draw);
+// =================== estado ===================
+let state = "idle";
+function estado(s, txt) {
+  state = s; $("estado-t").textContent = txt;
+  document.body.classList.toggle("ouvindo", s === "listening");
+  document.body.classList.toggle("pensando", s === "thinking");
+  A.pensa = s === "thinking" ? 1 : 0;
 }
-requestAnimationFrame(draw);
-const estado = (s, txt) => { state = s; $("estado").textContent = txt; };
 
-// ---------------- microfone com detecção de silêncio ----------------
+// =================== microfone ===================
+let ctx, analyser, micStream, micSrc, running = false, micOn = true, playing = null, followUpUntil = 0, confirmando = null;
 async function openMic() {
   if (micStream && micStream.active) return;
   micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -296,11 +372,13 @@ async function transcrever(blob) {
   return ((await r.json()).text || "").trim();
 }
 
-// ---------------- fala ----------------
+// =================== fala ===================
 async function sintetiza(texto) {
-  const r = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: texto }) });
-  if (!r.ok) return { nativo: texto };
-  return { buf: await ctx.decodeAudioData(await r.arrayBuffer()) };
+  try {
+    const r = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: texto }) });
+    if (!r.ok) return { nativo: texto };
+    return { buf: await ctx.decodeAudioData(await r.arrayBuffer()) };
+  } catch (e) { return { nativo: texto }; }
 }
 function toca(item) {
   return new Promise(resolve => {
@@ -310,26 +388,30 @@ function toca(item) {
     const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an); an.connect(ctx.destination);
     const d = new Float32Array(an.fftSize);
     const meter = () => { if (playing && playing.src === src) { an.getFloatTimeDomainData(d); let s = 0; for (const v of d) s += v * v;
-      outLevel = Math.max(outLevel, Math.min(1, Math.sqrt(s / d.length) * 5)); requestAnimationFrame(meter); } };
+      outLevel = Math.max(outLevel, Math.min(1, Math.sqrt(s / d.length) * 4)); requestAnimationFrame(meter); } };
     playing = { src, stop: () => { try { src.stop(); } catch (e) {} } };
     src.onended = () => { playing = null; resolve(); }; src.start(); meter();
   });
 }
-let interrompido = false;
+let interrompido = false, voltaOrb = null;
 async function falar(texto) {
-  interrompido = false; closeMic();
+  interrompido = false; closeMic(); clearTimeout(voltaOrb);
   const frases = texto.replace(/\s+/g, " ").match(/[^.!?…]+[.!?…]*/g) || [texto];
-  const juntas = []; for (const f of frases) { if (juntas.length && juntas[juntas.length - 1].length < 25) juntas[juntas.length - 1] += " " + f.trim(); else juntas.push(f.trim()); }
+  const juntas = []; for (const f of frases) { if (juntas.length && juntas[juntas.length - 1].length < 30) juntas[juntas.length - 1] += " " + f.trim(); else juntas.push(f.trim()); }
   let prox = sintetiza(juntas[0]);
   for (let i = 0; i < juntas.length && !interrompido; i++) {
     const item = await prox; if (i + 1 < juntas.length) prox = sintetiza(juntas[i + 1]);
-    if (interrompido) break; estado("speaking", "Falando"); await toca(item);
+    if (interrompido) break;
+    if (modo === "imagem") legenda(`<small class="mono">${esc(tituloImagem)}</small>${esc(juntas[i])}`);
+    else viraFrase(juntas[i]);
+    estado("speaking", "Falando"); await toca(item);
   }
   followUpUntil = performance.now() + 10000;
+  if (modo === "frase") voltaOrb = setTimeout(() => { if (modo === "frase") viraOrb(); }, 3500);
 }
 
-// ---------------- autorização ----------------
-const NOMES = { executar_comando: "Executar comando no computador", escrever_arquivo: "Criar/alterar arquivo" };
+// =================== autorização ===================
+const NOMES = { executar_comando: "Executar um comando no computador", escrever_arquivo: "Criar ou alterar um arquivo" };
 function pedirConfirmacao(ev) {
   return new Promise(async (resolve) => {
     $("m-desc").textContent = NOMES[ev.nome] || ev.nome;
@@ -352,10 +434,11 @@ function pedirConfirmacao(ev) {
   });
 }
 
-// ---------------- cérebro ----------------
-let abortCtl = null;
+// =================== cérebro ===================
+let history = [], abortCtl = null;
 async function pensar(texto) {
-  $("fala").innerHTML = `<span class="eu">${esc(texto)}</span>`;
+  clearTimeout(voltaOrb); viraOrb(); legenda("");
+  $("voce").textContent = "› " + texto;
   history.push({ role: "user", content: texto }); history = history.slice(-12);
   estado("thinking", "Processando");
   abortCtl = new AbortController();
@@ -369,21 +452,21 @@ async function pensar(texto) {
       buf += dec.decode(value, { stream: true }); const partes = buf.split("\n\n"); buf = partes.pop();
       for (const p of partes) {
         if (!p.startsWith("data:")) continue; const ev = JSON.parse(p.slice(5));
-        if (ev.tipo === "acao") { $("acoes").textContent = "⚙ " + ev.nome.replace(/_/g, " ") + " " + Object.values(ev.args || {}).join(" ").slice(0, 80); estado("thinking", "Executando"); }
+        if (ev.tipo === "acao") estado("thinking", ev.nome.replace(/_/g, " "));
         else if (ev.tipo === "painel") painel(ev.painel);
         else if (ev.tipo === "confirmar") { await pedirConfirmacao(ev); estado("thinking", "Processando"); }
         else if (ev.tipo === "resposta" || ev.tipo === "erro") resposta = ev.texto;
       }
     }
   } catch (e) { if (e.name !== "AbortError") resposta = "Perdi a conexão com o servidor, " + NOME + "."; }
-  abortCtl = null; $("acoes").textContent = "";
-  if (!resposta) return;
+  abortCtl = null;
+  if (!resposta) { estado("idle", "Em espera"); return; }
   history.push({ role: "assistant", content: resposta });
-  $("fala").innerHTML = `<span class="eu">${esc(texto)}</span>${esc(resposta)}`;
   await falar(resposta);
+  estado("idle", "Em espera");
 }
 
-// ---------------- ciclo ----------------
+// =================== ciclo de conversa ===================
 function chamouJarvis(t) { return /\b(jarvis|jarves|jarvi|djarvis|jervis)\b/i.test(t); }
 async function ciclo() {
   while (running) {
@@ -394,30 +477,29 @@ async function ciclo() {
       const t = await transcrever(blob);
       if (!t || t.replace(/[^\p{L}]/gu, "").length < 2) { estado("idle", "Em espera"); continue; }
       if ($("wake").checked && !chamouJarvis(t) && performance.now() > followUpUntil) { estado("idle", "Em espera"); continue; }
-      if (/(até logo|desligar|encerrar).*(jarvis)?/i.test(t) && chamouJarvis(t)) { await falar(`Até logo, ${NOME}.`); micOn = false; $("mic").classList.remove("on"); $("mic").textContent = "🎙 MUDO"; continue; }
+      if (/(até logo|desligar|encerrar)/i.test(t) && chamouJarvis(t)) { await falar(`Até logo, ${NOME}.`); alternaMic(false); continue; }
       await pensar(t);
-    } catch (e) { $("fala").textContent = e.message; await new Promise(r => setTimeout(r, 2000)); }
+    } catch (e) { legenda(esc(e.message)); await new Promise(r => setTimeout(r, 2500)); legenda(""); }
   }
 }
+function alternaMic(on) { micOn = on; $("mic").textContent = "Microfone: " + (on ? "ativo" : "mudo"); if (!on) { closeMic(); estado("idle", "Microfone desligado"); } }
 
 async function iniciar() {
-  $("inicio").remove();
+  if (running) return;
+  running = true;
   ctx = new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume();
-  running = true; $("mic").classList.add("on");
+  estado("idle", "Em espera");
   try { await navigator.wakeLock?.request("screen"); } catch (e) {}
   const h = new Date().getHours();
-  const sauda = `${h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}, ${NOME}. Todos os sistemas estão operacionais.`;
-  $("fala").textContent = sauda;
-  fetch("/api/status").then(r => r.json()).then(() => painel({ tipo: "sistema" }));
-  await falar(sauda);
+  await falar(`${h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}, ${NOME}. Todos os sistemas estão operacionais.`);
   ciclo();
 }
-$("inicio").onclick = iniciar;
-$("orb").onclick = () => { if (state === "speaking" || state === "thinking") { interrompido = true; abortCtl?.abort(); playing?.stop(); } };
-$("mic").onclick = () => { micOn = !micOn; $("mic").classList.toggle("on", micOn); $("mic").textContent = micOn ? "🎙 OUVINDO" : "🎙 MUDO";
-  if (!micOn) { closeMic(); estado("idle", "Microfone desligado"); } };
+document.addEventListener("click", (e) => { if (!running && !e.target.closest("#rodape, #modal")) iniciar(); });
+$("bolha").addEventListener("click", () => { if (running && (state === "speaking" || state === "thinking")) { interrompido = true; abortCtl?.abort(); playing?.stop(); } });
+$("mic").onclick = () => alternaMic(!micOn);
 $("texto").addEventListener("keydown", async (e) => {
   if (e.key !== "Enter" || !$("texto").value.trim()) return;
+  if (!running) await iniciar().catch(() => {});
   const t = $("texto").value.trim(); $("texto").value = "";
   interrompido = true; playing?.stop(); await pensar(t);
 });
