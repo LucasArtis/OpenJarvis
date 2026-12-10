@@ -36,7 +36,13 @@ jarvis config set speech.model small
 jarvis config set speech.tts_backend kokoro
 jarvis config set speech.voice_id pf_dora     # ou pm_alex (masculina)
 
-# 4. Node.js 22.22+ e npm 11.19+ (a interface web exige essas versões)
+# 4. Modo Jarvis (tela de conversa por voz para o celular)
+Passo "Instalando o modo Jarvis"
+$pagina = Join-Path $PSScriptRoot 'jarvis.html'
+if (Test-Path $pagina) { Copy-Item $pagina (Join-Path $Src 'frontend\public\jarvis.html') -Force; Write-Host "ok" }
+else { Aviso "jarvis.html não está na mesma pasta deste script." }
+
+# 5. Node.js 22.22+ e npm 11.19+ (a interface web exige essas versões)
 Passo "Verificando Node.js e npm"
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
     winget install -e --id OpenJS.NodeJS.LTS --accept-source-agreements --accept-package-agreements
@@ -52,7 +58,7 @@ if (Get-Command npm -ErrorAction SilentlyContinue) {
     Aviso "Instale o Node.js 22 ou mais novo: https://nodejs.org e rode este script de novo."
 }
 
-# 5. Tailscale (para abrir o Jarvis no celular com HTTPS e microfone)
+# 6. Tailscale (para abrir o Jarvis no celular com HTTPS e microfone)
 Passo "Verificando o Tailscale"
 if (-not (Get-Command tailscale -ErrorAction SilentlyContinue)) {
     winget install -e --id tailscale.tailscale --accept-source-agreements --accept-package-agreements

@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Jarvis</title>
+<style>
+  :root { --c: 0, 200, 255; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #cfefff; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+  body { display: flex; flex-direction: column; align-items: center;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { width: 100%; display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 20px 0; font-size: 13px; letter-spacing: .25em; color: rgba(var(--c), .7); }
+  header button { background: none; border: 0; color: inherit; font-size: 20px; padding: 6px; }
+  #stage { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; position: relative; }
+  canvas { width: min(86vw, 420px); height: min(86vw, 420px); }
+  #status { position: absolute; bottom: 6%; width: 100%; text-align: center; font-size: 13px;
+    letter-spacing: .3em; text-transform: uppercase; color: rgba(var(--c), .85); }
+  #log { width: 100%; max-width: 560px; height: 30vh; overflow-y: auto; padding: 0 22px 18px;
+    -webkit-mask-image: linear-gradient(transparent, #000 30%); mask-image: linear-gradient(transparent, #000 30%);
+    -webkit-user-select: text; user-select: text; }
+  .msg { margin: 10px 0; font-size: 16px; line-height: 1.4; }
+  .eu { color: rgba(255,255,255,.55); text-align: right; }
+  .jv { color: #e6f7ff; }
+  .err { color: #ff8a80; font-size: 14px; }
+  #panel { position: fixed; inset: 0; background: rgba(0,0,0,.92); display: none; padding: 60px 26px;
+    overflow-y: auto; z-index: 5; }
+  #panel.on { display: block; }
+  #panel label { display: block; margin: 18px 0 6px; font-size: 13px; color: rgba(var(--c), .8); letter-spacing: .1em; }
+  #panel input, #panel select { width: 100%; padding: 12px; font-size: 16px; background: #0b1720; color: #fff;
+    border: 1px solid rgba(var(--c), .35); border-radius: 10px; }
+  #panel .row { display: flex; gap: 10px; margin-top: 26px; }
+  #panel button { flex: 1; padding: 14px; font-size: 16px; border-radius: 12px; border: 1px solid rgba(var(--c), .5);
+    background: rgba(var(--c), .12); color: #fff; }
+  #panel p { font-size: 13px; color: rgba(255,255,255,.5); line-height: 1.5; }
+</style>
+</head>
+<body>
+<header><span>J.A.R.V.I.S.</span><button id="cfg" aria-label="Ajustes">⚙︎</button></header>
+<div id="stage"><canvas id="orb" width="840" height="840"></canvas><div id="status">Toque para iniciar</div></div>
+<div id="log"></div>
+
+<div id="panel">
+  <label>COMO O JARVIS TE CHAMA</label>
+  <input id="o-nome" placeholder="senhor">
+  <label>VOZ</label>
+  <select id="o-voz">
+    <option value="pf_dora">Dora (feminina, local)</option>
+    <option value="pm_alex">Alex (masculina, local)</option>
+    <option value="pm_santa">Santa (masculina grave, local)</option>
+    <option value="iphone">Voz do iPhone</option>
+  </select>
+  <label>MODELO</label>
+  <select id="o-modelo"></select>
+  <label>SENSIBILIDADE DO MICROFONE</label>
+  <select id="o-sens">
+    <option value="1.6">Alta (ambiente silencioso)</option>
+    <option value="2.4" selected>Normal</option>
+    <option value="3.5">Baixa (ambiente barulhento)</option>
+  </select>
+  <div class="row"><button id="o-salvar">Salvar</button><button id="o-limpar">Esquecer conversa</button></div>
+  <p>Toque na esfera para começar. Fale normalmente: quando você para de falar, o Jarvis responde e volta a ouvir sozinho.
+     Toque na esfera enquanto ele fala para interromper. Diga "até logo, Jarvis" para encerrar.<br><br>
+     Para usar como app: botão Compartilhar do Safari → "Adicionar à Tela de Início".</p>
+</div>
+
+<script>
+"use strict";
+// ---------- Ajustes ----------
+const opt = Object.assign({ nome: "senhor", voz: "pf_dora", modelo: "", sens: "2.4" },
+  JSON.parse(localStorage.getItem("jarvis-opt") || "{}"));
+let history = JSON.parse(localStorage.getItem("jarvis-hist") || "[]");
+const $ = (id) => document.getElementById(id);
+
+function systemPrompt() {
+  const agora = new Date().toLocaleString("pt-BR", { dateStyle: "full", timeStyle: "short" });
+  return `Você é o Jarvis, o assistente pessoal de inteligência artificial do usuário, rodando no computador dele.
+Personalidade: um mordomo britânico refinado, leal, calmo e eficiente, com humor seco e sutil.
+Trate o usuário por "${opt.nome}".
+Responda SEMPRE em português do Brasil.
+Suas respostas serão FALADAS em voz alta: seja breve (no máximo 2 ou 3 frases curtas, a menos que peçam detalhes),
+sem markdown, sem listas, sem emojis, sem símbolos; escreva números e siglas como se fala.
+Se não souber algo, diga com elegância. Data e hora atuais: ${agora}.`;
+}
+
+// ---------- Estado ----------
+let state = "idle";            // idle | listening | thinking | speaking
+let running = false;
+let ctx, analyser, micStream, micSrc, recorder, chunks = [];
+let level = 0, outLevel = 0;
+let abortCtl = null, ttsQueue = [], playing = null, speakDone = null;
+let caps = { stt: false, tts: false, model: "" };
+const status = (t) => { $("status").textContent = t; };
+
+function log(cls, text) {
+  const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text;
+  $("log").appendChild(d); $("log").scrollTop = 1e9; return d;
+}
+
+// ---------- Esfera animada ----------
+const cv = $("orb"), g = cv.getContext("2d");
+let t0 = performance.now();
+function draw(now) {
+  const t = (now - t0) / 1000, W = cv.width, c = W / 2;
+  g.clearRect(0, 0, W, W);
+  const amp = state === "speaking" ? outLevel : state === "listening" ? level : 0;
+  const base = state === "thinking" ? 0.5 + 0.15 * Math.sin(t * 6) : 0.35 + amp * 1.8;
+  const R = W * 0.22 * (1 + Math.min(amp, .6) * .35);
+  // halo
+  const halo = g.createRadialGradient(c, c, R * .2, c, c, R * 2.1);
+  halo.addColorStop(0, `rgba(0,200,255,${0.35 * base})`); halo.addColorStop(1, "rgba(0,200,255,0)");
+  g.fillStyle = halo; g.beginPath(); g.arc(c, c, R * 2.1, 0, 7); g.fill();
+  // núcleo
+  const core = g.createRadialGradient(c, c, 0, c, c, R);
+  core.addColorStop(0, `rgba(220,250,255,${0.9 * Math.min(1, base + .3)})`);
+  core.addColorStop(.5, `rgba(0,190,255,${0.55 * Math.min(1, base + .2)})`);
+  core.addColorStop(1, "rgba(0,120,200,0.05)");
+  g.fillStyle = core; g.beginPath(); g.arc(c, c, R, 0, 7); g.fill();
+  // anéis giratórios segmentados
+  const rings = [[1.35, .6, 18, 4], [1.6, -.35, 36, 2], [1.85, .2, 6, 6]];
+  rings.forEach(([k, sp, n, lw], i) => {
+    const rr = R * k + (state === "listening" ? amp * 40 * (i + 1) : 0);
+    g.lineWidth = lw; g.strokeStyle = `rgba(0,210,255,${0.25 + base * 0.5})`;
+    for (let j = 0; j < n; j++) {
+      const a = t * sp * (state === "thinking" ? 4 : 1) + j * (Math.PI * 2 / n);
+      g.beginPath(); g.arc(c, c, rr, a, a + (Math.PI * 2 / n) * .62); g.stroke();
+    }
+  });
+  // forma de onda ao redor quando há som
+  if (amp > .01) {
+    g.beginPath(); g.lineWidth = 3; g.strokeStyle = "rgba(180,240,255,.8)";
+    for (let a = 0; a <= 360; a += 3) {
+      const r = R * 1.12 + Math.sin(a * .3 + t * 12) * amp * 120 * Math.sin(a * .05 + t);
+      const x = c + r * Math.cos(a * Math.PI / 180), y = c + r * Math.sin(a * Math.PI / 180);
+      a ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.stroke();
+  }
+  outLevel *= 0.9;
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+// ---------- Capacidades do servidor ----------
+async function checkServer() {
+  try {
+    const [s, v, m] = await Promise.all([
+      fetch("/v1/speech/health").then(r => r.json()).catch(() => ({})),
+      fetch("/v1/speech/tts/health").then(r => r.json()).catch(() => ({})),
+      fetch("/v1/models").then(r => r.json()).catch(() => ({ data: [] })),
+    ]);
+    caps.stt = !!s.available; caps.tts = !!v.available;
+    const ids = (m.data || []).map(x => x.id);
+    caps.model = opt.modelo && ids.includes(opt.modelo) ? opt.modelo : (ids[0] || "");
+    $("o-modelo").innerHTML = ids.map(i => `<option ${i === caps.model ? "selected" : ""}>${i}</option>`).join("");
+  } catch (e) { /* tratado abaixo */ }
+}
+
+// ---------- Microfone com detecção de silêncio ----------
+async function openMic() {
+  if (micStream && micStream.active) return;
+  micStream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  micSrc = ctx.createMediaStreamSource(micStream);
+  analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+  micSrc.connect(analyser);
+}
+function closeMic() {
+  try { micSrc && micSrc.disconnect(); } catch (e) {}
+  micStream && micStream.getTracks().forEach(t => t.stop());
+  micStream = null;
+}
+
+function listenOnce() {
+  return new Promise(async (resolve, reject) => {
+    try { await openMic(); } catch (e) { return reject(new Error("Microfone bloqueado. Permita o microfone para este site.")); }
+    state = "listening"; status("Ouvindo…");
+    const mime = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find(m => MediaRecorder.isTypeSupported(m)) || "";
+    recorder = new MediaRecorder(micStream, mime ? { mimeType: mime } : undefined);
+    chunks = []; recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+    recorder.start(250);
+    const buf = new Float32Array(analyser.fftSize);
+    let floor = 0.01, spoke = false, lastVoice = 0, start = performance.now(), calib = 0;
+    const sens = parseFloat(opt.sens);
+    const tick = () => {
+      if (!running || state !== "listening") { stop(false); return; }
+      analyser.getFloatTimeDomainData(buf);
+      let s = 0; for (const v of buf) s += v * v; const rms = Math.sqrt(s / buf.length);
+      level = level * .7 + Math.min(1, rms * 6) * .3;
+      const now = performance.now();
+      if (now - start < 400) { floor = Math.max(floor, rms); calib++; }
+      else if (!spoke) floor = floor * .98 + rms * .02;
+      const loud = rms > Math.max(0.015, floor * sens);
+      if (loud) { if (!spoke && now - start > 400) spoke = true; lastVoice = now; }
+      if (spoke && now - lastVoice > 1100) return stop(true);
+      if (spoke && now - start > 30000) return stop(true);
+      if (!spoke && now - start > 15000) { restart(); return; }
+      requestAnimationFrame(tick);
+    };
+    function restart() { // ninguém falou: recomeça a gravação para não acumular silêncio
+      recorder.onstop = () => resolve(listenOnce()); recorder.stop();
+    }
+    function stop(ok) {
+      level = 0;
+      recorder.onstop = () => resolve(ok ? new Blob(chunks, { type: recorder.mimeType || mime }) : null);
+      if (recorder.state !== "inactive") recorder.stop(); else recorder.onstop();
+    }
+    requestAnimationFrame(tick);
+  });
+}
+
+async function transcribe(blob) {
+  const ext = (blob.type.includes("mp4") || blob.type.includes("aac")) ? "mp4" : "webm";
+  const fd = new FormData(); fd.append("file", blob, "fala." + ext); fd.append("language", "pt");
+  fd.append("hotwords", "Jarvis");
+  const r = await fetch("/v1/speech/transcribe", { method: "POST", body: fd });
+  if (!r.ok) throw new Error("Falha ao entender o áudio (" + r.status + ")");
+  return ((await r.json()).text || "").trim();
+}
+
+// Reconhecimento do próprio iPhone, se o servidor não tiver o Whisper
+function listenNative() {
+  return new Promise((resolve, reject) => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return reject(new Error("Sem reconhecimento de voz disponível."));
+    const rec = new SR(); rec.lang = "pt-BR"; rec.interimResults = false; rec.continuous = false;
+    state = "listening"; status("Ouvindo…");
+    let got = ""; rec.onresult = e => got = e.results[0][0].transcript;
+    rec.onerror = () => resolve(""); rec.onend = () => resolve(got);
+    rec.start();
+  });
+}
+
+// ---------- Fala ----------
+function cleanForSpeech(s) {
+  return s.replace(/[*_#`>|~]/g, "").replace(/\[(.*?)\]\(.*?\)/g, "$1").replace(/\s+/g, " ").trim();
+}
+async function synth(text) {
+  if (opt.voz === "iphone" || !caps.tts) return { native: text };
+  const r = await fetch("/v1/speech/synthesize", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text, voice_id: opt.voz }) });
+  if (!r.ok) return { native: text };
+  return { buf: await ctx.decodeAudioData(await r.arrayBuffer()) };
+}
+function playItem(item) {
+  return new Promise(resolve => {
+    if (item.native !== undefined) {
+      const u = new SpeechSynthesisUtterance(item.native); u.lang = "pt-BR";
+      const v = speechSynthesis.getVoices().find(v => v.lang === "pt-BR"); if (v) u.voice = v;
+      u.onboundary = () => { outLevel = .5; };
+      u.onend = u.onerror = resolve; playing = { stop: () => speechSynthesis.cancel() };
+      speechSynthesis.speak(u); return;
+    }
+    const src = ctx.createBufferSource(); src.buffer = item.buf;
+    const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an); an.connect(ctx.destination);
+    const d = new Float32Array(an.fftSize);
+    const meter = () => { if (playing && playing.src === src) { an.getFloatTimeDomainData(d);
+      let s = 0; for (const v of d) s += v * v; outLevel = Math.max(outLevel, Math.min(1, Math.sqrt(s / d.length) * 5));
+      requestAnimationFrame(meter); } };
+    playing = { src, stop: () => { try { src.stop(); } catch (e) {} } };
+    src.onended = () => { playing = null; resolve(); };
+    src.start(); meter();
+  });
+}
+// fila: sintetiza em ordem e toca uma frase enquanto prepara a próxima
+function speakQueue() {
+  let chain = Promise.resolve(), stopped = false;
+  const api = {
+    push(text) { const p = synth(text); chain = chain.then(async () => {
+      if (stopped) return; const item = await p; if (stopped) return;
+      state = "speaking"; status("Falando…"); await playItem(item); }); },
+    done() { return chain; },
+    stop() { stopped = true; playing && playing.stop(); },
+  };
+  return api;
+}
+
+// ---------- Cérebro (OpenJarvis via API compatível com OpenAI) ----------
+async function think(userText) {
+  state = "thinking"; status("Pensando…");
+  history.push({ role: "user", content: userText });
+  history = history.slice(-16);
+  const messages = [{ role: "system", content: systemPrompt() }, ...history];
+  abortCtl = new AbortController();
+  const q = speakQueue(); speakDone = q;
+  const line = log("jv", "");
+  let full = "", pending = "", inThink = false;
+  const flush = (force) => {
+    // frases completas vão para a voz assim que ficam prontas
+    const re = /^([\s\S]*?[.!?…:;])(\s+|$)/;
+    let m;
+    while ((m = pending.match(re)) && (m[1].length >= 25 || force)) {
+      const s = cleanForSpeech(m[1]); if (s) q.push(s); pending = pending.slice(m[0].length);
+    }
+    if (force && cleanForSpeech(pending)) { q.push(cleanForSpeech(pending)); pending = ""; }
+  };
+  try {
+    const r = await fetch("/v1/chat/completions", { method: "POST", signal: abortCtl.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: caps.model, messages, stream: true, temperature: 0.6 }) });
+    if (!r.ok || !r.body) throw new Error("O servidor do Jarvis não respondeu (" + r.status + ")");
+    const reader = r.body.getReader(), dec = new TextDecoder(); let sse = "";
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      sse += dec.decode(value, { stream: true });
+      const parts = sse.split("\n"); sse = parts.pop();
+      for (const p of parts) {
+        if (!p.startsWith("data:")) continue;
+        const data = p.slice(5).trim(); if (data === "[DONE]") continue;
+        let tok = ""; try { tok = JSON.parse(data).choices?.[0]?.delta?.content || ""; } catch (e) {}
+        if (!tok) continue;
+        // ignora o "raciocínio interno" de modelos que pensam em voz alta
+        let s = tok;
+        while (s) {
+          if (inThink) { const i = s.indexOf("</think>"); if (i < 0) { s = ""; break; } inThink = false; s = s.slice(i + 8); }
+          else { const i = s.indexOf("<think>"); if (i < 0) { full += s; pending += s; s = ""; }
+                 else { full += s.slice(0, i); pending += s.slice(0, i); inThink = true; s = s.slice(i + 7); } }
+        }
+        line.textContent = full.trim(); $("log").scrollTop = 1e9;
+        flush(false);
+      }
+    }
+    flush(true);
+    if (!full.trim()) { full = `Perdão, ${opt.nome}, não consegui formular uma resposta.`; q.push(full); line.textContent = full; }
+    history.push({ role: "assistant", content: full.trim() });
+    localStorage.setItem("jarvis-hist", JSON.stringify(history));
+    await q.done();
+  } catch (e) {
+    if (e.name !== "AbortError") throw e;
+  } finally { abortCtl = null; speakDone = null; }
+}
+
+// ---------- Ciclo de conversa ----------
+async function loop() {
+  while (running) {
+    let text = "";
+    try {
+      if (caps.stt) {
+        const blob = await listenOnce(); if (!running) break; if (!blob) continue;
+        closeMic(); // libera o áudio do iPhone para o alto-falante e evita eco
+        state = "thinking"; status("Entendendo…");
+        text = await transcribe(blob);
+      } else {
+        text = await listenNative();
+      }
+      if (!running) break;
+      if (!text || text.replace(/[^\p{L}]/gu, "").length < 2) continue;
+      log("eu", text);
+      if (/\b(até logo|tchau|encerrar|desligar)\b.*jarvis|jarvis.*\b(até logo|tchau|desligar)\b/i.test(text)) {
+        const q = speakQueue(); q.push(`Até logo, ${opt.nome}. Estarei aqui quando precisar.`); await q.done();
+        stopAll(); break;
+      }
+      await think(text);
+    } catch (e) {
+      log("err", e.message || String(e)); closeMic();
+      status("Erro — toque para tentar de novo"); running = false; state = "idle"; return;
+    }
+  }
+}
+
+async function start() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await ctx.resume();
+  // desbloqueia o áudio do iOS com um som vazio dentro do toque
+  const b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start();
+  if ("speechSynthesis" in window) speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(""), { volume: 0 }));
+  try { await navigator.wakeLock?.request("screen"); } catch (e) {}
+  status("Conectando…");
+  await checkServer();
+  if (!caps.model) { log("err", "Não encontrei o servidor do Jarvis. O computador está ligado com o jarvis-celular rodando?"); status("Toque para tentar de novo"); return; }
+  running = true;
+  if (!history.length) {
+    const h = new Date().getHours(), sauda = h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+    const q = speakQueue(); const t = `${sauda}, ${opt.nome}. Em que posso ajudar?`; log("jv", t); q.push(t);
+    state = "speaking"; await q.done();
+  }
+  loop();
+}
+function stopAll() {
+  running = false; state = "idle"; abortCtl?.abort(); speakDone?.stop(); playing?.stop();
+  try { recorder && recorder.state !== "inactive" && recorder.stop(); } catch (e) {}
+  closeMic(); status("Toque para iniciar");
+}
+
+$("stage").addEventListener("click", () => {
+  if (!running) return start();
+  if (state === "speaking" || state === "thinking") { // interrompe e volta a ouvir
+    abortCtl?.abort(); speakDone?.stop(); playing?.stop(); if ("speechSynthesis" in window) speechSynthesis.cancel();
+    return;
+  }
+  stopAll();
+});
+
+// ---------- Painel de ajustes ----------
+$("cfg").onclick = () => { $("o-nome").value = opt.nome; $("o-voz").value = opt.voz; $("o-sens").value = opt.sens;
+  checkServer(); $("panel").classList.add("on"); };
+$("o-salvar").onclick = () => {
+  opt.nome = $("o-nome").value.trim() || "senhor"; opt.voz = $("o-voz").value; opt.sens = $("o-sens").value;
+  opt.modelo = $("o-modelo").value || ""; localStorage.setItem("jarvis-opt", JSON.stringify(opt));
+  caps.model = opt.modelo || caps.model; $("panel").classList.remove("on");
+};
+$("o-limpar").onclick = () => { history = []; localStorage.removeItem("jarvis-hist"); $("log").innerHTML = ""; $("panel").classList.remove("on"); };
+</script>
+</body>
+</html>

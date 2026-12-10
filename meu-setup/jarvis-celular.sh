@@ -15,7 +15,7 @@ ENDERECO="$("$TS" status --json | python3 -c 'import json,sys; print(json.load(s
 
 echo
 echo "  Abra no celular (com o Tailscale ligado nele):"
-echo "      https://$ENDERECO"
+echo "      https://$ENDERECO/jarvis.html"
 echo "  Na primeira vez, toque em 'Continue without sharing' e permita o microfone."
 echo
 

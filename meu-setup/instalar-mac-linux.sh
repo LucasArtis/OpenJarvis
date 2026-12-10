@@ -43,7 +43,13 @@ passo "Configurando voz em português"
 "$JARVIS" config set speech.tts_backend kokoro
 "$JARVIS" config set speech.voice_id pf_dora      # ou pm_alex (masculina)
 
-# 5. Node.js 22.22+ e npm 11.19+ (a interface web exige essas versões)
+# 5. Modo Jarvis (tela de conversa por voz para o celular)
+passo "Instalando o modo Jarvis"
+AQUI="$(cd "$(dirname "$0")" && pwd)"
+if [ -f "$AQUI/jarvis.html" ]; then cp "$AQUI/jarvis.html" "$OJ_HOME/src/frontend/public/jarvis.html"; echo "ok"
+else aviso "jarvis.html não está na mesma pasta deste script."; fi
+
+# 6. Node.js 22.22+ e npm 11.19+ (a interface web exige essas versões)
 passo "Verificando Node.js e npm"
 if ! command -v npm >/dev/null 2>&1; then
   if [ "$SO" = "Darwin" ] && command -v brew >/dev/null 2>&1; then brew install node
@@ -57,7 +63,7 @@ if command -v npm >/dev/null 2>&1; then
   fi
 fi
 
-# 6. Tailscale (para abrir o Jarvis no celular com HTTPS e microfone)
+# 7. Tailscale (para abrir o Jarvis no celular com HTTPS e microfone)
 passo "Verificando o Tailscale"
 if command -v tailscale >/dev/null 2>&1 || [ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]; then
   echo "Tailscale já instalado"

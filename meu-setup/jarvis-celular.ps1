@@ -13,7 +13,7 @@ $endereco = ((tailscale status --json | ConvertFrom-Json).Self.DNSName).TrimEnd(
 
 Write-Host ""
 Write-Host "  Abra no celular (com o Tailscale ligado nele):" -ForegroundColor Green
-Write-Host "      https://$endereco" -ForegroundColor Green
+Write-Host "      https://$endereco/jarvis.html" -ForegroundColor Green
 Write-Host "  Na primeira vez, toque em 'Continue without sharing' e permita o microfone."
 Write-Host ""
 
