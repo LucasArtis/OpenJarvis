@@ -498,6 +498,102 @@ PEDE_ACAO = re.compile(
     r"list[ae]|leia|ler|comando|toque|tocar)\b", re.I)
 
 
+# --------------------------------------------------------------- cérebro na nuvem
+# Opcional. Só é usado se houver chave no ambiente (nunca salva em arquivo):
+#   GROQ_API_KEY   -> Groq (grátis com limite diário, muito rápido)
+#   OPENAI_API_KEY + JARVIS_CEREBRO=openai -> OpenAI (pago por uso)
+NUVENS = {
+    "groq": ("Groq", "https://api.groq.com/openai/v1", "GROQ_API_KEY",
+             ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b", "llama-3.1-8b-instant"]),
+    "openai": ("OpenAI", "https://api.openai.com/v1", "OPENAI_API_KEY", ["gpt-4.1-mini", "gpt-4o-mini", "gpt-4.1"]),
+}
+
+
+def escolher_nuvem(pedido: str) -> dict | None:
+    """Devolve {nome, base, chave, modelo} ou None (fica local)."""
+    if pedido == "local":
+        return None
+    candidatos = [pedido] if pedido in NUVENS else (["groq"] if pedido == "auto" else [])
+    for prov in candidatos:
+        nome, base, var, preferidos = NUVENS[prov]
+        chave = os.environ.get(var, "").strip()
+        if not chave:
+            if pedido != "auto":
+                print(f"  [aviso] {var} não está definida; usando o cérebro local.")
+            continue
+        try:
+            r = httpx.get(f"{base}/models", headers={"Authorization": f"Bearer {chave}"}, timeout=15)
+            r.raise_for_status()
+            disponiveis = [m["id"] for m in r.json().get("data", [])]
+        except Exception as exc:  # noqa: BLE001
+            print(f"  [aviso] Não consegui acessar a {nome} ({exc}); usando o cérebro local.")
+            continue
+        modelo = os.environ.get("JARVIS_MODELO_NUVEM") or next((m for m in preferidos if m in disponiveis), None)
+        if not modelo:
+            print(f"  [aviso] Nenhum modelo conhecido disponível na {nome}; usando o cérebro local.")
+            continue
+        return {"nome": nome, "base": base, "chave": chave, "modelo": modelo}
+    return None
+
+
+async def rodada_ollama(c, modelo: str, msgs: list, ferramentas: list | None):
+    corpo = {"model": modelo, "messages": msgs, "stream": True, "think": False,
+             "keep_alive": MANTER_CARREGADO, "options": OPCOES}
+    if ferramentas:
+        corpo["tools"] = ferramentas
+    async with c.stream("POST", f"{OLLAMA}/api/chat", json=corpo) as r:
+        r.raise_for_status()
+        chamadas = []
+        async for linha in r.aiter_lines():
+            if not linha.strip():
+                continue
+            parte = json.loads(linha).get("message", {})
+            chamadas += parte.get("tool_calls") or []
+            if parte.get("content"):
+                yield "texto", parte["content"]
+            if chamadas:
+                yield "tem_chamada", None
+        yield "chamadas", chamadas
+
+
+async def rodada_nuvem(c, nuvem: dict, msgs: list, ferramentas: list | None):
+    corpo = {"model": nuvem["modelo"], "messages": msgs, "stream": True, "temperature": 0.4, "max_tokens": 500}
+    if ferramentas:
+        corpo["tools"] = ferramentas
+        corpo["tool_choice"] = "auto"
+    acum: dict[int, dict] = {}
+    async with c.stream("POST", f"{nuvem['base']}/chat/completions", json=corpo,
+                        headers={"Authorization": f"Bearer {nuvem['chave']}"}) as r:
+        if r.status_code >= 400:
+            corpo_erro = (await r.aread()).decode(errors="ignore")[:300]
+            raise RuntimeError(f"{nuvem['nome']} respondeu {r.status_code}: {corpo_erro}")
+        async for linha in r.aiter_lines():
+            if not linha.startswith("data:"):
+                continue
+            dado = linha[5:].strip()
+            if dado == "[DONE]":
+                break
+            escolha = (json.loads(dado).get("choices") or [{}])[0]
+            delta = escolha.get("delta") or {}
+            for tc in delta.get("tool_calls") or []:
+                a = acum.setdefault(tc.get("index", 0), {"id": "", "nome": "", "args": ""})
+                a["id"] = tc.get("id") or a["id"]
+                fn = tc.get("function") or {}
+                a["nome"] += fn.get("name") or ""
+                a["args"] += fn.get("arguments") or ""
+                yield "tem_chamada", None
+            if delta.get("content"):
+                yield "texto", delta["content"]
+    chamadas = []
+    for a in acum.values():
+        try:
+            args = json.loads(a["args"] or "{}")
+        except ValueError:
+            args = {}
+        chamadas.append({"id": a["id"] or uuid.uuid4().hex[:12], "function": {"name": a["nome"], "arguments": args}})
+    yield "chamadas", chamadas
+
+
 PRECISA_FERRAMENTA = re.compile(
     r"\b(abr\w*|execut\w*|rod[ae]r?|cri[ae]r?|escrev\w*|salv\w*|pesquis\w*|procur\w*|busc\w*|mostr\w*|exib\w*|"
     r"veja|ver|imagem|imagens|foto\w*|clima|tempo|temperatura|chuv\w*|previs\w*|not[ií]cia\w*|atual\w*|"
@@ -560,9 +656,11 @@ async def api_chat(request: Request):
     async def gerar():
         # instruções fixas primeiro (o Ollama reaproveita o que já leu); a hora vai no fim
         ultimas = " ".join(m.get("content", "") for m in historico[-3:] if m.get("role") == "user")
-        com_ferramentas = bool(PRECISA_FERRAMENTA.search(ultimas))
+        nuvem = ESTADO.get("nuvem")
+        # na nuvem é rápido: sempre com ferramentas. No local, só quando o pedido precisa
+        com_ferramentas = bool(nuvem) or bool(PRECISA_FERRAMENTA.search(ultimas))
         # rota rápida: conversa comum vai sem as ferramentas (bem menos texto para o modelo ler)
-        extra = {"tools": esquema_ferramentas()} if com_ferramentas else {}
+        ferramentas = esquema_ferramentas() if com_ferramentas else None
         sistema = prompt_sistema() if com_ferramentas else prompt_curto()
         msgs = [{"role": "system", "content": sistema}, *historico[:-1],
                 {"role": "system", "content": momento()}, *historico[-1:]]
@@ -576,25 +674,22 @@ async def api_chat(request: Request):
                 explicito = COMANDO_EXPLICITO.search(ultimo)
                 # pode falar enquanto gera, salvo quando a resposta ainda pode ser recusada (cobrança)
                 pode_fluir = usou_ferramenta or (not explicito and not (pede_acao and not cobrou))
-                conteudo, chamadas, fluiu = "", [], False
+                conteudo, chamadas, fluiu, tem_chamada = "", [], False, False
+                rodada = (rodada_nuvem(c, nuvem, msgs, ferramentas) if nuvem
+                          else rodada_ollama(c, modelo, msgs, ferramentas))
                 try:
-                    async with c.stream("POST", f"{OLLAMA}/api/chat", json={
-                            "model": modelo, "messages": msgs, "stream": True,
-                            "think": False, "keep_alive": MANTER_CARREGADO, "options": OPCOES, **extra}) as r:
-                        r.raise_for_status()
-                        async for linha in r.aiter_lines():
-                            if not linha.strip():
-                                continue
-                            parte = json.loads(linha).get("message", {})
-                            chamadas += parte.get("tool_calls") or []
-                            delta = parte.get("content") or ""
-                            if delta:
-                                conteudo += delta
-                                if pode_fluir and not chamadas and "<think>" not in conteudo:
-                                    fluiu = True
-                                    yield _sse({"tipo": "parcial", "texto": delta})
+                    async for tipo, valor in rodada:
+                        if tipo == "tem_chamada":
+                            tem_chamada = True
+                        elif tipo == "chamadas":
+                            chamadas = valor
+                        elif tipo == "texto":
+                            conteudo += valor
+                            if pode_fluir and not tem_chamada and "<think>" not in conteudo:
+                                fluiu = True
+                                yield _sse({"tipo": "parcial", "texto": valor})
                 except Exception as exc:  # noqa: BLE001
-                    yield _sse({"tipo": "erro", "texto": f"Não consegui falar com o modelo ({exc})."})
+                    yield _sse({"tipo": "erro", "texto": f"Não consegui falar com o cérebro ({exc})."[:400]})
                     return
                 msg = {"content": conteudo}
                 if fluiu and not chamadas:
@@ -602,7 +697,7 @@ async def api_chat(request: Request):
                     return
                 if not chamadas and explicito and not usou_ferramenta:
                     # pedido literal de comando: monta a chamada (a autorização continua obrigatória)
-                    chamadas = [{"function": {"name": "executar_comando",
+                    chamadas = [{"id": uuid.uuid4().hex[:12], "function": {"name": "executar_comando",
                                               "arguments": {"comando": explicito.group(1).strip().strip("`\"'")}}}]
                     msg = {"content": ""}
                 if not chamadas and pede_acao and not usou_ferramenta and not cobrou:
@@ -617,7 +712,16 @@ async def api_chat(request: Request):
                     yield _sse({"tipo": "resposta", "texto": texto or "Perdão, não consegui formular uma resposta."})
                     return
                 usou_ferramenta = True
-                msgs.append({"role": "assistant", "content": msg.get("content", ""), "tool_calls": chamadas})
+                if nuvem:  # formato OpenAI: argumentos em texto JSON e id em cada chamada
+                    msgs.append({"role": "assistant", "content": msg.get("content") or None, "tool_calls": [
+                        {"id": ch.get("id") or uuid.uuid4().hex[:12], "type": "function",
+                         "function": {"name": ch["function"]["name"],
+                                      "arguments": json.dumps(ch["function"].get("arguments") or {}, ensure_ascii=False)}}
+                        for ch in chamadas]})
+                    for ch, m in zip(chamadas, msgs[-1]["tool_calls"]):
+                        ch["id"] = m["id"]
+                else:
+                    msgs.append({"role": "assistant", "content": msg.get("content", ""), "tool_calls": chamadas})
                 for ch in chamadas:
                     nome = ch.get("function", {}).get("name", "")
                     args = ch.get("function", {}).get("arguments") or {}
@@ -646,7 +750,10 @@ async def api_chat(request: Request):
                         resultado, paineis = await executar_ferramenta(nome, args)
                     for p in paineis:
                         yield _sse({"tipo": "painel", "painel": p})
-                    msgs.append({"role": "tool", "tool_name": nome, "content": resultado[:6000]})
+                    if nuvem:
+                        msgs.append({"role": "tool", "tool_call_id": ch["id"], "content": resultado[:6000]})
+                    else:
+                        msgs.append({"role": "tool", "tool_name": nome, "content": resultado[:6000]})
             yield _sse({"tipo": "resposta", "texto": "Concluí as ações, " + ESTADO["nome"] + "."})
 
     return StreamingResponse(gerar(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
@@ -671,7 +778,9 @@ async def api_health():
     except Exception:  # noqa: BLE001
         pass
     # responde na hora: não dispara carregamento (o pré-carregamento cuida disso)
+    nv = ESTADO.get("nuvem")
     return {"model": ESTADO["model"], "modelos": modelos, "ollama": bool(modelos),
+            "cerebro": f"{nv['nome']} · {nv['modelo']}" if nv else f"local · {ESTADO['model']}",
             "stt": _stt is not None, "tts": _tts is not None}
 
 
@@ -683,8 +792,12 @@ async def pagina():
 def main() -> None:
     ap = argparse.ArgumentParser(description="Jarvis HUD")
     ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--model", default=os.environ.get("JARVIS_MODEL", "qwen3.5:9b"))
+    ap.add_argument("--model", default=os.environ.get("JARVIS_MODEL", "qwen3.5:4b"))
+    ap.add_argument("--cerebro", default=os.environ.get("JARVIS_CEREBRO", "auto"),
+                    choices=["auto", "local", "groq", "openai"],
+                    help="auto = Groq se GROQ_API_KEY existir, senão local")
     a = ap.parse_args()
+    ESTADO["nuvem"] = escolher_nuvem(a.cerebro)
     try:
         tags = httpx.get(f"{OLLAMA}/api/tags", timeout=5).json().get("models", [])
         nomes = [m["name"] for m in tags]
@@ -693,9 +806,15 @@ def main() -> None:
     ESTADO["model"] = a.model if (a.model in nomes or not nomes) else nomes[0]
     if nomes and a.model not in nomes:
         print(f"[aviso] Modelo {a.model} não encontrado; usando {ESTADO['model']}. Rode: ollama pull {a.model}")
-    print(f"\n  J.A.R.V.I.S. HUD em http://127.0.0.1:{a.port}  (modelo: {ESTADO['model']})")
-    print("  Carregando o cérebro na memória (aguarde a mensagem 'Cérebro carregado')...\n", flush=True)
-    threading.Thread(target=_pre_carregar, daemon=True).start()
+    nv = ESTADO["nuvem"]
+    if nv:
+        print(f"\n  J.A.R.V.I.S. HUD em http://127.0.0.1:{a.port}  (cérebro na nuvem: {nv['nome']} · {nv['modelo']})")
+        print("  Cérebro carregado. Pode falar com o Jarvis!\n", flush=True)
+        threading.Thread(target=lambda: [fn() for fn in (stt, tts)], daemon=True).start()
+    else:
+        print(f"\n  J.A.R.V.I.S. HUD em http://127.0.0.1:{a.port}  (cérebro local: {ESTADO['model']})")
+        print("  Carregando o cérebro na memória (aguarde a mensagem 'Cérebro carregado')...\n", flush=True)
+        threading.Thread(target=_pre_carregar, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 

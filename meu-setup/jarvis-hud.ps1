@@ -1,6 +1,6 @@
 ﻿# Abre o J.A.R.V.I.S. HUD (modo filme) neste computador.
 # Uso:  powershell -ExecutionPolicy Bypass -File .\jarvis-hud.ps1   [-Modelo qwen3.5:9b]
-param([string]$Modelo = "qwen3.5:9b")
+param([string]$Modelo = "qwen3.5:4b")
 $ErrorActionPreference = "Stop"
 $Py = Join-Path $env:LOCALAPPDATA "OpenJarvis\src\.venv\Scripts\python.exe"
 if (-not (Test-Path $Py)) { $Py = Join-Path $env:LOCALAPPDATA "OpenJarvis\.venv\Scripts\python.exe" }
@@ -9,6 +9,7 @@ $Hud = Join-Path $PSScriptRoot "hud\jarvis_hud.py"
 $Url = "http://127.0.0.1:8765"
 
 $tem = (ollama list 2>$null | Where-Object { ($_ -split '\s+')[0] -eq $Modelo })
+if ($env:GROQ_API_KEY) { $tem = $true; Write-Host "Usando o cérebro na nuvem (Groq)." -ForegroundColor Cyan }
 if (-not $tem) { Write-Host "Baixando o cérebro $Modelo (só na primeira vez)..."; ollama pull $Modelo }
 
 $env:PYTHONIOENCODING = "utf-8"

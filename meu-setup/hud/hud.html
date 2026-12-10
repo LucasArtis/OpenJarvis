@@ -132,6 +132,7 @@
   <div id="voce"></div>
   <input id="texto" placeholder="Escreva um comando, ou diga “Jarvis, …”" autocomplete="off">
   <label><input type="checkbox" id="wake" checked> Só com “Jarvis”</label>
+  <button id="ouvido" title="Quem transcreve sua voz">Audição: —</button>
   <button id="mic">Microfone: ativo</button>
 </div>
 
@@ -422,6 +423,51 @@ function listenOnce(maxSilenceMs = 20000) {
     requestAnimationFrame(tick);
   });
 }
+// ---- audição pelo navegador (Edge usa o reconhecimento da Microsoft: rápido e bom em português)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let ouvido = localStorage.getItem("hud-ouvido") || (SR ? "edge" : "local");
+if (!SR) ouvido = "local";
+function mostraOuvido() { $("ouvido").textContent = "Audição: " + (ouvido === "edge" ? "Edge" : "local"); }
+function ouvirEdge(maxMs) {
+  return new Promise(async (resolve, reject) => {
+    try { await openMic(); } catch (e) { return reject(new Error("Microfone bloqueado. Permita o microfone para esta página.")); }
+    const rec = new SR(); rec.lang = "pt-BR"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    let final = "", acabou = false, ouviu = false;
+    const buf = new Float32Array(analyser.fftSize);
+    estado("listening", "Ouvindo");
+    const medidor = () => {
+      if (acabou) return;
+      if (!running || !micOn || state !== "listening") { try { rec.abort(); } catch (e) {} return; }
+      analyser.getFloatTimeDomainData(buf); let q = 0; for (const v of buf) q += v * v;
+      level = level * .7 + Math.min(1, Math.sqrt(q / buf.length) * 6) * .3; requestAnimationFrame(medidor);
+    };
+    const limite = setTimeout(() => { if (!ouviu) { try { rec.abort(); } catch (e) {} } }, maxMs);
+    rec.onresult = (e) => {
+      ouviu = true; let parcial = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) final += e.results[i][0].transcript; else parcial += e.results[i][0].transcript;
+      }
+      $("voce").textContent = "› " + (final + parcial).trim();
+    };
+    rec.onerror = (e) => {
+      if (["network", "service-not-allowed", "language-not-supported", "audio-capture"].includes(e.error)) {
+        ouvido = "local"; mostraOuvido();
+        legenda(esc("O reconhecimento do navegador falhou (" + e.error + "). Usando o Whisper local."));
+        setTimeout(() => legenda(""), 4000);
+      } else if (e.error === "not-allowed") { acabou = true; clearTimeout(limite); reject(new Error("Microfone bloqueado. Permita o microfone para esta página.")); }
+    };
+    rec.onend = () => { acabou = true; level = 0; clearTimeout(limite); resolve(final.trim() || null); };
+    try { rec.start(); requestAnimationFrame(medidor); } catch (e) { acabou = true; clearTimeout(limite); resolve(null); }
+  });
+}
+// ouve uma fala e devolve o texto (Edge ou Whisper local)
+async function ouvir(maxMs = 20000) {
+  if (ouvido === "edge" && SR) return ouvirEdge(maxMs);
+  const blob = await listenOnce(maxMs); if (!blob) return null;
+  closeMic(); estado("thinking", "Entendendo");
+  return transcrever(blob);
+}
+
 async function transcrever(blob) {
   const fd = new FormData(); fd.append("file", blob, "fala." + (blob.type.includes("mp4") ? "mp4" : "webm")); fd.append("language", "pt");
   const r = await fetch("/api/transcribe", { method: "POST", body: fd });
@@ -502,8 +548,7 @@ function pedirConfirmacao(ev) {
     confirmando = fim;
     await falar(`Preciso da sua autorização, ${NOME}.`);
     while (!feito && running && micOn) {
-      const blob = await listenOnce(12000).catch(() => null); if (feito) break; if (!blob) continue;
-      const t = (await transcrever(blob).catch(() => "")).toLowerCase();
+      const t = ((await ouvir(12000).catch(() => null)) || "").toLowerCase(); if (feito) break; if (!t) continue;
       if (/\b(sim|autorizo|pode|confirmo|claro|ok)\b/.test(t)) fim(true);
       else if (/\b(não|nao|nega|cancela|pare)\b/.test(t)) fim(false);
     }
@@ -561,9 +606,8 @@ async function ciclo() {
   while (running) {
     if (!micOn || confirmando) { await new Promise(r => setTimeout(r, 300)); continue; }
     try {
-      const blob = await listenOnce(); if (!running || !blob) continue;
-      closeMic(); estado("thinking", "Entendendo");
-      const t = await transcrever(blob);
+      const t = await ouvir(); if (!running || !t) continue;
+      closeMic();
       if (!t || t.replace(/[^\p{L}]/gu, "").length < 2) { estado("idle", "Em espera"); continue; }
       if ($("wake").checked && !chamouJarvis(t) && performance.now() > followUpUntil) { estado("idle", "Em espera"); continue; }
       if (/(até logo|desligar|encerrar)/i.test(t) && chamouJarvis(t)) { await falar(`Até logo, ${NOME}.`); alternaMic(false); continue; }
@@ -586,6 +630,11 @@ async function iniciar() {
 document.addEventListener("click", (e) => { if (!running && !e.target.closest("#rodape, #modal")) iniciar(); });
 $("bolha").addEventListener("click", () => { if (running && (state === "speaking" || state === "thinking")) { interrompido = true; abortCtl?.abort(); playing?.stop(); } });
 $("mic").onclick = () => alternaMic(!micOn);
+mostraOuvido();
+$("ouvido").onclick = () => {
+  if (!SR) { legenda(esc("Este navegador não tem reconhecimento de voz próprio; use o Edge.")); setTimeout(() => legenda(""), 3000); return; }
+  ouvido = ouvido === "edge" ? "local" : "edge"; localStorage.setItem("hud-ouvido", ouvido); mostraOuvido();
+};
 $("texto").addEventListener("keydown", async (e) => {
   if (e.key !== "Enter" || !$("texto").value.trim()) return;
   if (!running) await iniciar().catch(() => {});

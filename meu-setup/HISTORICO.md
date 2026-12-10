@@ -80,6 +80,12 @@ rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)
   falada), e o modelo só usa ferramentas quando precisa. Teste com qwen3.5:4b na nuvem: 21 s → 7 s.
 - Recomendado no notebook (15,8 GB): qwen3.5:4b. O 9b fica pesado.
 
+## Nuvem opcional (10/12)
+- Mesmo com o 4b e a rota rápida, o notebook (sem GPU) levou ~1 min em pedidos com ferramentas e errava a audição.
+- Recomendado e implementado como opção: cérebro **Groq** (GROQ_API_KEY no ambiente do usuário; também aceita
+  OpenAI com JARVIS_CEREBRO=openai) e audição pelo **reconhecimento do Edge** (botão "Audição" alterna p/ Whisper).
+- Testado com servidor falso no formato OpenAI: chamada de ferramenta + resposta em fluxo OK.
+
 ## Limitações combinadas
 - O iPhone não escuta com a tela bloqueada ("Hey Jarvis" sem abrir o app não é possível na web).
 - O computador precisa ficar ligado; a velocidade depende dele (melhor com Mac M-series ou GPU NVIDIA).

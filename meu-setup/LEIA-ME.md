@@ -26,6 +26,18 @@ Clique na tela, permita o microfone e diga "Jarvis, ...". Exemplos: "abra o YouT
 "liste meus Downloads". Comandos e alterações em arquivos aparecem numa janela e só rodam se você disser "sim".
 Precisa de ~16 GB de RAM para o qwen3.5:9b (use `-Modelo qwen3.5:4b` se ficar lento).
 
+### Deixar o Jarvis rápido (cérebro na nuvem, opcional)
+Sem placa de vídeo, o cérebro local é lento. Com a **Groq** (grátis, com limite diário) ele responde em ~1 s:
+1. Entre em **console.groq.com**, faça login e vá em **API Keys → Create API Key**. Copie a chave.
+2. No PowerShell (a chave fica só no seu PC; **nunca cole a chave em chats**):
+   `[Environment]::SetEnvironmentVariable('GROQ_API_KEY', 'COLE_A_CHAVE_AQUI', 'User')`
+3. Feche e abra o PowerShell de novo e rode o `jarvis-hud.ps1`. Deve aparecer "cérebro na nuvem: Groq".
+Para voltar ao local: `[Environment]::SetEnvironmentVariable('GROQ_API_KEY', $null, 'User')`.
+Suas perguntas vão para a Groq; arquivos e comandos continuam rodando só no seu PC, com sua autorização.
+
+**Audição:** por padrão usa o reconhecimento do Edge (rápido, bom em português; o áudio vai para a Microsoft).
+O botão "Audição" no rodapé troca para o Whisper local (nada sai do PC, mas é mais lento).
+
 ## Histórico
 Resumo da conversa e próximos passos: [HISTORICO.md](HISTORICO.md)
 
