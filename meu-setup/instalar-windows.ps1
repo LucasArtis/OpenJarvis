@@ -13,14 +13,28 @@ function Atualizar-Path {
 $OJ = if ($env:OPENJARVIS_HOME) { $env:OPENJARVIS_HOME } else { Join-Path $env:LOCALAPPDATA 'OpenJarvis' }
 $Src = Join-Path $OJ 'src'
 
-# 1. OpenJarvis (instalador oficial: uv, Python, Ollama e o modelo qwen3.5:2b)
-if (Test-Path (Join-Path $Src 'pyproject.toml')) {
-    Passo "OpenJarvis já está instalado em $OJ"
-} else {
-    Passo "Instalando o OpenJarvis (instalador oficial, alguns minutos)"
-    Invoke-RestMethod https://open-jarvis.github.io/OpenJarvis/install.ps1 | Invoke-Expression
+# 0. Ferramentas de compilação C++ da Microsoft (o OpenJarvis exige para a parte em Rust)
+Passo "Verificando as ferramentas de compilação C++ (Build Tools)"
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+$temVC = $false
+if (Test-Path $vswhere) {
+    $temVC = [bool](& $vswhere -products * -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
 }
+if ($temVC) {
+    Write-Host "Build Tools já instalado"
+} else {
+    Write-Host "Instalando o Build Tools (vários GB, pode levar de 15 a 40 minutos; aceite o pedido de administrador)"
+    winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --quiet --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended" --accept-source-agreements --accept-package-agreements
+}
+
+# 1. OpenJarvis (instalador oficial: uv, Python, Ollama e o modelo qwen3.5:2b)
+#    Roda sempre: se uma tentativa anterior parou no meio, ele continua de onde parou.
+Passo "Instalando o OpenJarvis (instalador oficial, alguns minutos)"
+Invoke-RestMethod https://open-jarvis.github.io/OpenJarvis/install.ps1 | Invoke-Expression
 Atualizar-Path
+if (-not (Get-Command jarvis -ErrorAction SilentlyContinue)) {
+    throw "O instalador oficial não terminou. Veja a mensagem acima, corrija e rode este script de novo."
+}
 
 # 2. Dependências de voz (Whisper para ouvir, Kokoro para falar, microfone)
 Passo "Instalando as dependências de voz"

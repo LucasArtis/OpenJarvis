@@ -36,7 +36,9 @@ rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)
 ## Situação atual / próximos passos
 - [x] Tailscale instalado no iPhone (falta login com a mesma conta do computador).
 - [ ] Instalar no **Mac** (recomendado como principal) com `bash instalar-mac-linux.sh`.
-- [ ] Instalar no **Windows** com `instalar-windows.ps1` (primeiro teste real; reportar erros).
+- [ ] Instalar no **Windows** com `instalar-windows.ps1`. 1º teste real (10/12): o instalador oficial parou por falta do
+      **Visual Studio Build Tools (C++)**; o usuário instalou via winget. O script agora instala isso sozinho e
+      sempre roda o instalador oficial (que continua de onde parou). Scripts .ps1 salvos em UTF-8 com BOM.
 - [ ] Tailscale nos computadores, mesma conta.
 - [ ] Rodar `jarvis-celular`, abrir `https://<pc>.ts.net/jarvis.html` no Safari → Adicionar à Tela de Início.
 - [ ] Ideias futuras: modelo maior (`qwen3.5:9b`) se o computador aguentar; conectar e-mail/agenda;
