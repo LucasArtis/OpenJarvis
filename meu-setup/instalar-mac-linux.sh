@@ -22,7 +22,9 @@ JARVIS="$OJ_HOME/.venv/bin/jarvis"
 
 # 2. Dependências de voz (Whisper para ouvir, Kokoro para falar, microfone)
 passo "Instalando as dependências de voz"
+#    (no ambiente do 'jarvis' e no ambiente que o 'jarvis gui' usa para o servidor)
 (cd "$OJ_HOME/src" && uv pip install --python "$OJ_HOME/.venv/bin/python" -e ".[desktop,voice]")
+(cd "$OJ_HOME/src" && uv sync --extra desktop --extra voice)
 
 # 3. espeak-ng (o Kokoro precisa dele para falar português)
 #    e, no Linux, PortAudio (microfone e alto-falante; no Mac já vem junto)
