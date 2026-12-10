@@ -39,6 +39,9 @@ rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)
 - [ ] Instalar no **Windows** com `instalar-windows.ps1`. 1º teste real (10/12): o instalador oficial parou por falta do
       **Visual Studio Build Tools (C++)**; o usuário instalou via winget. O script agora instala isso sozinho e
       sempre roda o instalador oficial (que continua de onde parou). Scripts .ps1 salvos em UTF-8 com BOM.
+      O instalador oficial travou em "Running OllamaSetup.exe /S" (Start-Process -Wait espera o app do
+      Ollama, que não fecha); destravou com "Quit Ollama" no ícone da bandeja. O script agora instala o
+      Ollama via winget antes. A compilação do openjarvis-rust levou ~15 min no notebook.
 - [ ] Tailscale nos computadores, mesma conta.
 - [ ] Rodar `jarvis-celular`, abrir `https://<pc>.ts.net/jarvis.html` no Safari → Adicionar à Tela de Início.
 - [ ] Ideias futuras: modelo maior (`qwen3.5:9b`) se o computador aguentar; conectar e-mail/agenda;

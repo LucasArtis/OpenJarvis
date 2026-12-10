@@ -27,6 +27,16 @@ if ($temVC) {
     winget install --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --quiet --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended" --accept-source-agreements --accept-package-agreements
 }
 
+# 0b. Ollama antes do instalador oficial: o instalador oficial roda o OllamaSetup com
+#     Start-Process -Wait, que fica preso porque o setup abre o app do Ollama e ele
+#     não fecha. Instalando antes, o instalador oficial pula essa etapa.
+Atualizar-Path
+if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
+    Passo "Instalando o Ollama"
+    winget install -e --id Ollama.Ollama --accept-source-agreements --accept-package-agreements
+    Atualizar-Path
+}
+
 # 1. OpenJarvis (instalador oficial: uv, Python, Ollama e o modelo qwen3.5:2b)
 #    Roda sempre: se uma tentativa anterior parou no meio, ele continua de onde parou.
 Passo "Instalando o OpenJarvis (instalador oficial, alguns minutos)"
