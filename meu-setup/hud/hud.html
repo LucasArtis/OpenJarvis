@@ -450,22 +450,41 @@ function toca(item) {
     src.onended = () => { playing = null; resolve(); }; src.start(); meter();
   });
 }
-let interrompido = false, voltaOrb = null;
-async function falar(texto) {
-  interrompido = false; closeMic(); clearTimeout(voltaOrb);
+let interrompido = false, voltaOrb = null, fila = [], tocandoFila = null;
+// divide em frases e junta as muito curtas
+function frasesDe(texto) {
   const frases = texto.replace(/\s+/g, " ").match(/[^.!?…]+[.!?…]*/g) || [texto];
-  const juntas = []; for (const f of frases) { if (juntas.length && juntas[juntas.length - 1].length < 30) juntas[juntas.length - 1] += " " + f.trim(); else juntas.push(f.trim()); }
-  let prox = sintetiza(juntas[0]);
-  for (let i = 0; i < juntas.length && !interrompido; i++) {
-    const item = await prox; if (i + 1 < juntas.length) prox = sintetiza(juntas[i + 1]);
+  const juntas = [];
+  for (const f of frases) { const t = f.trim(); if (!t) continue;
+    if (juntas.length && juntas[juntas.length - 1].length < 30) juntas[juntas.length - 1] += " " + t; else juntas.push(t); }
+  return juntas;
+}
+// fila de fala: cada frase começa a ser sintetizada assim que chega, e toca em ordem
+function enfileira(texto) {
+  if (!tocandoFila) { interrompido = false; fila = []; }
+  for (const f of frasesDe(texto)) fila.push({ texto: f, audio: sintetiza(f) });
+  if (!tocandoFila) tocandoFila = rodaFila();
+  return tocandoFila;
+}
+async function rodaFila() {
+  closeMic(); clearTimeout(voltaOrb);
+  while (fila.length && !interrompido) {
+    const it = fila.shift(); const item = await it.audio;
     if (interrompido) break;
-    if (modo === "imagem") legenda(`<small class="mono">${esc(tituloImagem)}</small>${esc(juntas[i])}`);
-    else viraFrase(juntas[i]);
+    if (modo === "imagem") legenda(`<small class="mono">${esc(tituloImagem)}</small>${esc(it.texto)}`);
+    else viraFrase(it.texto);
     estado("speaking", "Falando"); await toca(item);
+    if (!fila.length && aguardandoMais) { estado("thinking", "Processando"); await esperaMais(); }
   }
+  fila = []; tocandoFila = null;
   followUpUntil = performance.now() + 10000;
   if (modo === "frase") voltaOrb = setTimeout(() => { if (modo === "frase") viraOrb(); }, 3500);
 }
+// enquanto a resposta ainda está chegando, a fila espera pela próxima frase
+let aguardandoMais = false, avisaMais = null;
+function esperaMais() { return new Promise(r => { avisaMais = r; }); }
+function chegouMais() { if (avisaMais) { const r = avisaMais; avisaMais = null; r(); } }
+function falar(texto) { return enfileira(texto); }
 
 // =================== autorização ===================
 const NOMES = { executar_comando: "Executar um comando no computador", escrever_arquivo: "Criar ou alterar um arquivo" };
@@ -499,7 +518,17 @@ async function pensar(texto) {
   history.push({ role: "user", content: texto }); history = history.slice(-12);
   estado("thinking", "Processando");
   abortCtl = new AbortController();
-  let resposta = "";
+  let resposta = "", pedaco = "", fluiu = false;
+  interrompido = false;
+  // manda para a voz cada frase completa que já chegou (a primeira sai antes do fim da resposta)
+  const soltaFrases = (final) => {
+    for (;;) {
+      const m = pedaco.match(/^([\s\S]{25,}?[.!?…])(\s+)/);
+      if (!m) break;
+      enfileira(m[1].trim()); pedaco = pedaco.slice(m[0].length); chegouMais();
+    }
+    if (final && pedaco.trim()) { enfileira(pedaco.trim()); pedaco = ""; chegouMais(); }
+  };
   try {
     const r = await fetch("/api/chat", { method: "POST", signal: abortCtl.signal, headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ messages: history, nome: NOME }) });
@@ -509,17 +538,20 @@ async function pensar(texto) {
       buf += dec.decode(value, { stream: true }); const partes = buf.split("\n\n"); buf = partes.pop();
       for (const p of partes) {
         if (!p.startsWith("data:")) continue; const ev = JSON.parse(p.slice(5));
-        if (ev.tipo === "acao") estado("thinking", ev.nome.replace(/_/g, " "));
+        if (ev.tipo === "parcial") { fluiu = true; aguardandoMais = true; pedaco += ev.texto; soltaFrases(false); }
+        else if (ev.tipo === "acao") estado("thinking", ev.nome.replace(/_/g, " "));
         else if (ev.tipo === "painel") painel(ev.painel);
         else if (ev.tipo === "confirmar") { await pedirConfirmacao(ev); estado("thinking", "Processando"); }
         else if (ev.tipo === "resposta" || ev.tipo === "erro") resposta = ev.texto;
       }
     }
   } catch (e) { if (e.name !== "AbortError") resposta = "Perdi a conexão com o servidor, " + NOME + "."; }
-  abortCtl = null;
-  if (!resposta) { estado("idle", "Em espera"); return; }
-  history.push({ role: "assistant", content: resposta });
-  await falar(resposta);
+  abortCtl = null; aguardandoMais = false;
+  if (fluiu) soltaFrases(true); else if (resposta) enfileira(resposta);
+  chegouMais();
+  if (!resposta && !fluiu) { estado("idle", "Em espera"); return; }
+  history.push({ role: "assistant", content: resposta || "" });
+  if (tocandoFila) await tocandoFila;
   estado("idle", "Em espera");
 }
 

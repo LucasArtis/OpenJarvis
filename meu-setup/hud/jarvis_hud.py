@@ -65,6 +65,7 @@ _tts_pref: tuple[str, str, float] = ("kokoro", "", 1.0)
 # um carregamento por vez: sem a trava, pedidos simultâneos carregavam o Whisper várias vezes
 _trava_stt = threading.Lock()
 _trava_tts = threading.Lock()
+_trava_fala = threading.Lock()
 
 
 def _config():
@@ -96,8 +97,25 @@ def tts():
     return _tts
 
 
+MANTER_CARREGADO = "60m"   # o Ollama mantém o modelo na memória entre perguntas
+
+
+def _aquecer_cerebro() -> None:
+    """Carrega o modelo no Ollama e já processa as instruções fixas (ficam em cache)."""
+    if not ESTADO.get("model"):
+        return
+    try:
+        httpx.post(f"{OLLAMA}/api/chat", timeout=600, json={
+            "model": ESTADO["model"], "stream": False, "think": False, "keep_alive": MANTER_CARREGADO,
+            "messages": [{"role": "system", "content": prompt_sistema()}, {"role": "user", "content": "oi"}],
+            "tools": esquema_ferramentas(), "options": {"num_predict": 1}})
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _pre_carregar() -> None:
-    """Carrega voz e audição em segundo plano assim que o servidor liga."""
+    """Carrega cérebro, voz e audição em segundo plano assim que o servidor liga."""
+    threading.Thread(target=_aquecer_cerebro, daemon=True).start()
     for fn in (stt, tts):
         try:
             fn()
@@ -132,7 +150,11 @@ async def api_speak(request: Request):
     kwargs = {"speed": vel, "output_format": "wav"}
     if voz:
         kwargs["voice_id"] = voz
-    res = await asyncio.to_thread(backend.synthesize, texto, **kwargs)
+    def _sintetiza():
+        with _trava_fala:
+            return backend.synthesize(texto, **kwargs)
+
+    res = await asyncio.to_thread(_sintetiza)
     return Response(content=res.audio, media_type="audio/wav")
 
 
@@ -433,23 +455,28 @@ def esquema_ferramentas() -> list:
 
 COMANDO_EXPLICITO = re.compile(r"(?:execut\w*|rod\w*)\s+(?:o\s+|este\s+|esse\s+)?comando\s*:?\s*(.+)$", re.I | re.S)
 PEDE_ACAO = re.compile(
-    r"\b(abr[ae]|abrir|execut|rod[ae]|rodar|cri[ae]|criar|escrev|salv[ae]|pesquis|procur|busqu|mostr|clima|tempo|"
-    r"temperatura|status|sistema|list[ae]|leia|ler|arquivo|pasta|comando|toque|tocar|quem (foi|é)|o que é)", re.I)
+    r"\b(abr[ae]|abrir|execut\w*|rod[ae]|rodar|cri[ae]|criar|escrev\w*|salv[ae]|pesquis\w*|procur\w*|busqu\w*|"
+    r"list[ae]|leia|ler|comando|toque|tocar)\b", re.I)
+
+
+def momento() -> str:
+    return "(contexto: agora são " + time.strftime("%H:%M de %A, %d/%m/%Y") + ")"
 
 
 def prompt_sistema() -> str:
-    agora = time.strftime("%A, %d/%m/%Y, %H:%M")
     return f"""Você é o J.A.R.V.I.S., a inteligência artificial pessoal do usuário, rodando no computador dele ({SO}).
 Personalidade: mordomo britânico refinado, leal, calmo, eficiente, com humor seco e sutil. Trate o usuário por "{ESTADO['nome']}".
 Responda SEMPRE em português do Brasil. Suas respostas são FALADAS: no máximo 2 ou 3 frases curtas,
 sem markdown, sem listas, sem emojis. Detalhes longos vão para a tela com as ferramentas, não para a fala.
-Você controla o computador com ferramentas: use-as sempre que o pedido envolver abrir algo, pesquisar,
-mostrar informações ou imagens, clima, sistema, arquivos ou comandos. Ao mostrar algo, diga em uma frase o que está na tela.
+Conversa, conhecimento geral, contas e opiniões: responda DIRETO, sem ferramentas (é mais rápido).
+Use ferramentas só quando o pedido exigir: abrir sites ou programas, notícias e fatos recentes (pesquisar_web),
+mostrar uma pessoa, lugar ou coisa na tela quando o usuário pedir para mostrar/ver (mostrar_sobre), clima,
+estado do computador, arquivos ou comandos. Ao mostrar algo, diga em uma frase o que está na tela.
 Para comandos no Windows use PowerShell. Nunca invente resultados de ferramentas.
 REGRA CRÍTICA: você só pode dizer que abriu, executou, criou, pesquisou ou mostrou algo DEPOIS de chamar a ferramenta
 correspondente e receber o resultado. Se o usuário pede para executar um comando, chame executar_comando
 (o sistema pede a autorização dele sozinho; não pergunte antes).
-Agora: {agora}. Pasta do usuário: {Path.home()}."""
+Pasta do usuário: {Path.home()}."""
 
 
 async def executar_ferramenta(nome: str, args: dict) -> tuple[str, list]:
@@ -478,7 +505,9 @@ async def api_chat(request: Request):
     modelo = corpo.get("model") or ESTADO["model"]
 
     async def gerar():
-        msgs = [{"role": "system", "content": prompt_sistema()}, *historico]
+        # instruções fixas primeiro (o Ollama reaproveita o que já leu); a hora vai no fim
+        msgs = [{"role": "system", "content": prompt_sistema()}, *historico[:-1],
+                {"role": "system", "content": momento()}, *historico[-1:]]
         async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10)) as c:
             usou_ferramenta = cobrou = False
             ultimo = next((m.get("content", "") for m in reversed(historico) if m.get("role") == "user"), "")
@@ -486,17 +515,33 @@ async def api_chat(request: Request):
             for _rodada in range(7):
                 if await request.is_disconnected():
                     return
+                explicito = COMANDO_EXPLICITO.search(ultimo)
+                # pode falar enquanto gera, salvo quando a resposta ainda pode ser recusada (cobrança)
+                pode_fluir = usou_ferramenta or (not explicito and not (pede_acao and not cobrou))
+                conteudo, chamadas, fluiu = "", [], False
                 try:
-                    r = await c.post(f"{OLLAMA}/api/chat", json={
-                        "model": modelo, "messages": msgs, "tools": esquema_ferramentas(), "stream": False,
-                        "think": False, "options": {"temperature": 0.4}})
-                    r.raise_for_status()
+                    async with c.stream("POST", f"{OLLAMA}/api/chat", json={
+                            "model": modelo, "messages": msgs, "tools": esquema_ferramentas(), "stream": True,
+                            "think": False, "keep_alive": MANTER_CARREGADO, "options": {"temperature": 0.4}}) as r:
+                        r.raise_for_status()
+                        async for linha in r.aiter_lines():
+                            if not linha.strip():
+                                continue
+                            parte = json.loads(linha).get("message", {})
+                            chamadas += parte.get("tool_calls") or []
+                            delta = parte.get("content") or ""
+                            if delta:
+                                conteudo += delta
+                                if pode_fluir and not chamadas and "<think>" not in conteudo:
+                                    fluiu = True
+                                    yield _sse({"tipo": "parcial", "texto": delta})
                 except Exception as exc:  # noqa: BLE001
                     yield _sse({"tipo": "erro", "texto": f"Não consegui falar com o modelo ({exc})."})
                     return
-                msg = r.json().get("message", {})
-                chamadas = msg.get("tool_calls") or []
-                explicito = COMANDO_EXPLICITO.search(ultimo)
+                msg = {"content": conteudo}
+                if fluiu and not chamadas:
+                    yield _sse({"tipo": "resposta", "texto": conteudo.strip(), "fluiu": True})
+                    return
                 if not chamadas and explicito and not usou_ferramenta:
                     # pedido literal de comando: monta a chamada (a autorização continua obrigatória)
                     chamadas = [{"function": {"name": "executar_comando",

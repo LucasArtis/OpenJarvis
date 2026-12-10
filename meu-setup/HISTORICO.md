@@ -74,6 +74,12 @@ rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)
 - Plugin "Website Design" instalado a pedido (10/12). "taste skill", "web design guidelines", "image2code" não
   existem no catálogo; "awesome design" corresponde ao plugin designs-drift. Playwright já vem na nuvem.
 
+## Velocidade (10/12)
+- No notebook do usuário (sem GPU) as respostas demoravam. Melhorias: instruções fixas primeiro e hora no fim (o
+  Ollama reaproveita o que já leu), modelo pré-carregado e mantido 60 min, resposta em fluxo (a 1ª frase já é
+  falada), e o modelo só usa ferramentas quando precisa. Teste com qwen3.5:4b na nuvem: 21 s → 7 s.
+- Recomendado no notebook (15,8 GB): qwen3.5:4b. O 9b fica pesado.
+
 ## Limitações combinadas
 - O iPhone não escuta com a tela bloqueada ("Hey Jarvis" sem abrir o app não é possível na web).
 - O computador precisa ficar ligado; a velocidade depende dele (melhor com Mac M-series ou GPU NVIDIA).
