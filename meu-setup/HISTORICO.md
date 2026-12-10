@@ -57,6 +57,20 @@ rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)
 - `jarvis.html` agora usa por padrão a voz configurada no computador (opção "A configurada no computador").
 - Persona no terminal: `jarvis chat --voice --system-prompt "Você é o Jarvis..."`.
 
+## HUD "modo filme" no computador (10/12)
+- Pedido: Jarvis igual ao do filme, controlando o computador e mostrando textos e imagens na tela.
+- Escolhas do usuário: todas as ações (apps/sites, pesquisa, sistema, arquivos/comandos); **só ações arriscadas
+  pedem confirmação** (comandos e escrever arquivos); cérebro local **qwen3.5:9b**.
+- Arquivos: `hud/jarvis_hud.py` (servidor FastAPI em 127.0.0.1:8765, usa o Python do OpenJarvis e o Ollama com
+  ferramentas) e `hud/hud.html` (tela cheia: esfera, relógio, medidores ao vivo, painéis com imagens/listas/clima,
+  janela de autorização). Atalhos: `jarvis-hud.ps1` (Windows, abre no Edge em tela cheia) e `jarvis-hud.sh`.
+- Palavra de ativação "Jarvis"; por 10 s após a resposta dá para continuar sem repetir o nome.
+- Fontes sem chave: pesquisa You.com (OpenJarvis), Wikipédia (imagem + resumo), Open-Meteo (clima).
+- Teste no contêiner: "como está o meu computador?" → chamou status_do_sistema e respondeu (~90 s na CPU da nuvem).
+  O 9b às vezes dizia que "executou" sem chamar a ferramenta; agora o servidor cobra a chamada uma vez.
+- Plugin "Website Design" instalado a pedido (10/12). "taste skill", "web design guidelines", "image2code" não
+  existem no catálogo; "awesome design" corresponde ao plugin designs-drift. Playwright já vem na nuvem.
+
 ## Limitações combinadas
 - O iPhone não escuta com a tela bloqueada ("Hey Jarvis" sem abrir o app não é possível na web).
 - O computador precisa ficar ligado; a velocidade depende dele (melhor com Mac M-series ou GPU NVIDIA).

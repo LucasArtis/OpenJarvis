@@ -66,6 +66,11 @@ $pagina = Join-Path $PSScriptRoot 'jarvis.html'
 if (Test-Path $pagina) { Copy-Item $pagina (Join-Path $Src 'frontend\public\jarvis.html') -Force; Write-Host "ok" }
 else { Aviso "jarvis.html não está na mesma pasta deste script." }
 
+# 4b. Cérebro maior para o HUD (modo filme)
+Passo "Baixando o modelo qwen3.5:9b para o HUD (pode demorar)"
+ollama pull qwen3.5:9b
+if ($LASTEXITCODE -ne 0) { Aviso "Não consegui baixar o qwen3.5:9b agora; o jarvis-hud.ps1 tenta de novo." }
+
 # 5. Node.js 22.22+ e npm 11.19+ (a interface web exige essas versões)
 Passo "Verificando Node.js e npm"
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {

@@ -18,6 +18,14 @@ Instale o app **Tailscale** e entre com a mesma conta do computador.
   abra no Safari o endereço `https://…ts.net/jarvis.html` que aparecer, e use
   Compartilhar → **Adicionar à Tela de Início**. Abra o ícone "Jarvis" e toque na esfera.
 
+## 4. Modo filme (HUD em tela cheia no computador)
+Windows: `powershell -ExecutionPolicy Bypass -File .\jarvis-hud.ps1`  ·  Mac/Linux: `bash jarvis-hud.sh`
+
+Clique na tela, permita o microfone e diga "Jarvis, ...". Exemplos: "abra o YouTube", "mostre quem foi Nikola Tesla",
+"como está o tempo em São Paulo?", "como está o meu computador?", "pesquise notícias de tecnologia",
+"liste meus Downloads". Comandos e alterações em arquivos aparecem numa janela e só rodam se você disser "sim".
+Precisa de ~16 GB de RAM para o qwen3.5:9b (use `-Modelo qwen3.5:4b` se ficar lento).
+
 ## Histórico
 Resumo da conversa e próximos passos: [HISTORICO.md](HISTORICO.md)
 

@@ -51,6 +51,10 @@ AQUI="$(cd "$(dirname "$0")" && pwd)"
 if [ -f "$AQUI/jarvis.html" ]; then cp "$AQUI/jarvis.html" "$OJ_HOME/src/frontend/public/jarvis.html"; echo "ok"
 else aviso "jarvis.html não está na mesma pasta deste script."; fi
 
+# 5b. Cérebro maior para o HUD (modo filme)
+passo "Baixando o modelo qwen3.5:9b para o HUD (pode demorar)"
+ollama pull qwen3.5:9b || aviso "Não consegui baixar o qwen3.5:9b agora; o jarvis-hud.sh tenta de novo."
+
 # 6. Node.js 22.22+ e npm 11.19+ (a interface web exige essas versões)
 passo "Verificando Node.js e npm"
 if ! command -v npm >/dev/null 2>&1; then

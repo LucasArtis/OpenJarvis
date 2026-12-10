@@ -1,0 +1,569 @@
+"""Jarvis HUD — servidor local da tela futurista do Jarvis.
+
+Junta a voz do OpenJarvis (Whisper para ouvir, Kokoro/OpenAI para falar), um modelo
+local no Ollama com ferramentas, e ações no computador (abrir apps e sites, pesquisar,
+mostrar informações e imagens, status do sistema, arquivos e comandos).
+
+Ações arriscadas (comandos e escrever arquivos) só rodam depois de confirmação na tela.
+
+Uso (com o Python do OpenJarvis):
+    python jarvis_hud.py [--port 8765] [--model qwen3.5:9b]
+O servidor só escuta em 127.0.0.1 (este computador).
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+import webbrowser
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+import httpx
+import psutil
+import uvicorn
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+
+AQUI = Path(__file__).resolve().parent
+SO = platform.system()  # "Windows", "Darwin", "Linux"
+OLLAMA = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+if not OLLAMA.startswith("http"):
+    OLLAMA = "http://" + OLLAMA
+UA = {"User-Agent": "JarvisHUD/1.0 (assistente pessoal local)"}
+
+app = FastAPI(title="Jarvis HUD")
+ESTADO: dict[str, Any] = {"model": "", "nome": "senhor", "pendentes": {}}
+
+
+# --------------------------------------------------------------------------- voz
+_stt = None
+_tts = None
+_tts_pref: tuple[str, str, float] = ("kokoro", "", 1.0)
+
+
+def _config():
+    from openjarvis.core.config import load_config
+
+    return load_config()
+
+
+def stt():
+    global _stt
+    if _stt is None:
+        from openjarvis.speech._discovery import get_speech_backend
+
+        _stt = get_speech_backend(_config())
+    return _stt
+
+
+def tts():
+    global _tts, _tts_pref
+    if _tts is None:
+        from openjarvis.speech._tts_discovery import get_tts_backend, voice_preferences
+
+        _tts_pref = voice_preferences(_config())
+        _tts = get_tts_backend(_tts_pref[0])
+    return _tts
+
+
+@app.post("/api/transcribe")
+async def api_transcribe(file: UploadFile = File(...), language: str = Form("pt")):
+    backend = await asyncio.to_thread(stt)
+    if backend is None:
+        return JSONResponse({"erro": "Reconhecimento de voz indisponível"}, status_code=501)
+    dados = await file.read()
+    ext = (file.filename or "fala.webm").rsplit(".", 1)[-1]
+    kwargs = {"hotwords": "Jarvis"} if getattr(backend, "supports_hotwords", False) else {}
+    res = await asyncio.to_thread(backend.transcribe, dados, format=ext, language=language or None, **kwargs)
+    return {"text": (res.text or "").strip()}
+
+
+@app.post("/api/speak")
+async def api_speak(request: Request):
+    corpo = await request.json()
+    texto = (corpo.get("text") or "").strip()[:1200]
+    if not texto:
+        return JSONResponse({"erro": "sem texto"}, status_code=400)
+    backend = await asyncio.to_thread(tts)
+    if backend is None:
+        return JSONResponse({"erro": "Voz indisponível"}, status_code=501)
+    pref_backend, voz, vel = _tts_pref
+    if getattr(backend, "backend_id", "") != pref_backend:
+        voz = ""  # vozes não servem entre backends diferentes; usa a padrão deste
+    kwargs = {"speed": vel, "output_format": "wav"}
+    if voz:
+        kwargs["voice_id"] = voz
+    res = await asyncio.to_thread(backend.synthesize, texto, **kwargs)
+    return Response(content=res.audio, media_type="audio/wav")
+
+
+# --------------------------------------------------------------- status do sistema
+_rede_antes = {"t": time.time(), "io": psutil.net_io_counters()}
+psutil.cpu_percent(None)
+
+
+def status_sistema() -> dict:
+    agora = time.time()
+    io = psutil.net_io_counters()
+    dt = max(0.5, agora - _rede_antes["t"])
+    desce = (io.bytes_recv - _rede_antes["io"].bytes_recv) / dt
+    sobe = (io.bytes_sent - _rede_antes["io"].bytes_sent) / dt
+    _rede_antes.update(t=agora, io=io)
+    mem = psutil.virtual_memory()
+    raiz = "C:\\" if SO == "Windows" else "/"
+    disco = psutil.disk_usage(raiz)
+    bat = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+    procs = []
+    for p in psutil.process_iter(["name", "memory_info"]):
+        try:
+            procs.append((p.info["memory_info"].rss, p.info["name"]))
+        except Exception:
+            pass
+    procs.sort(reverse=True)
+    return {
+        "cpu": psutil.cpu_percent(None),
+        "nucleos": psutil.cpu_count(),
+        "mem": mem.percent,
+        "mem_gb": round(mem.used / 2**30, 1),
+        "mem_total_gb": round(mem.total / 2**30, 1),
+        "disco": disco.percent,
+        "disco_livre_gb": round(disco.free / 2**30, 1),
+        "bateria": None if bat is None else round(bat.percent),
+        "na_tomada": None if bat is None else bool(bat.power_plugged),
+        "rede_desce_kbs": round(desce / 1024, 1),
+        "rede_sobe_kbs": round(sobe / 1024, 1),
+        "ligado_ha_h": round((agora - psutil.boot_time()) / 3600, 1),
+        "maquina": platform.node(),
+        "sistema": f"{SO} {platform.release()}",
+        "top_memoria": [{"nome": n, "mb": round(r / 2**20)} for r, n in procs[:5]],
+    }
+
+
+@app.get("/api/status")
+async def api_status():
+    return await asyncio.to_thread(status_sistema)
+
+
+# ------------------------------------------------------------------------ ações
+APPS_WINDOWS = {
+    "calculadora": "calc", "bloco de notas": "notepad", "notepad": "notepad",
+    "explorador de arquivos": "explorer", "explorador": "explorer", "arquivos": "explorer",
+    "configurações": "ms-settings:", "configuracoes": "ms-settings:",
+    "gerenciador de tarefas": "taskmgr", "paint": "mspaint", "terminal": "wt",
+    "powershell": "powershell", "prompt de comando": "cmd", "câmera": "microsoft.windows.camera:",
+    "camera": "microsoft.windows.camera:", "spotify": "spotify:", "whatsapp": "whatsapp:",
+    "word": "winword", "excel": "excel", "powerpoint": "powerpnt", "outlook": "outlook",
+    "chrome": "chrome", "google chrome": "chrome", "edge": "msedge", "microsoft edge": "msedge",
+    "loja": "ms-windows-store:", "microsoft store": "ms-windows-store:", "relógio": "ms-clock:",
+    "relogio": "ms-clock:", "calendário": "outlookcal:", "email": "outlookmail:", "fotos": "ms-photos:",
+    "mapas": "bingmaps:", "teams": "msteams:", "discord": "discord:", "steam": "steam:",
+}
+SITES = {
+    "youtube": "https://www.youtube.com", "google": "https://www.google.com",
+    "gmail": "https://mail.google.com", "netflix": "https://www.netflix.com",
+    "instagram": "https://www.instagram.com", "github": "https://github.com",
+    "whatsapp web": "https://web.whatsapp.com", "chatgpt": "https://chatgpt.com",
+    "claude": "https://claude.ai", "maps": "https://maps.google.com", "google maps": "https://maps.google.com",
+}
+
+
+def _abrir(alvo: str) -> None:
+    if SO == "Windows":
+        os.startfile(alvo)  # type: ignore[attr-defined]
+    elif SO == "Darwin":
+        subprocess.Popen(["open", alvo])
+    else:
+        subprocess.Popen(["xdg-open", alvo], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def acao_abrir_site(endereco: str) -> tuple[str, list]:
+    e = endereco.strip()
+    chave = e.lower().removeprefix("o ").removeprefix("a ")
+    if chave in SITES:
+        url = SITES[chave]
+    elif re.match(r"^https?://", e):
+        url = e
+    elif re.match(r"^[\w-]+(\.[\w-]+)+(/\S*)?$", e):
+        url = "https://" + e
+    else:
+        url = "https://www.google.com/search?q=" + quote(e)
+    webbrowser.open(url)
+    return f"Abri {url} no navegador.", [{"tipo": "texto", "titulo": "Abrindo site", "texto": url}]
+
+
+def acao_abrir_aplicativo(nome: str) -> tuple[str, list]:
+    chave = nome.strip().lower()
+    if chave in SITES:
+        return acao_abrir_site(chave)
+    try:
+        if SO == "Windows":
+            alvo = APPS_WINDOWS.get(chave)
+            if alvo and (alvo.endswith(":") or ":" in alvo):
+                _abrir(alvo)
+            elif alvo:
+                subprocess.Popen(["cmd", "/c", "start", "", alvo], shell=False)
+            else:  # tenta pelo nome no menu Iniciar
+                ps = ("$a = Get-StartApps | Where-Object { $_.Name -like '*" + chave.replace("'", "") +
+                      "*' } | Select-Object -First 1; if ($a) { Start-Process ('shell:AppsFolder\\' + $a.AppID); "
+                      "$a.Name } else { exit 3 }")
+                r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=20)
+                if r.returncode != 0:
+                    return f"Não encontrei um aplicativo chamado {nome}.", []
+                nome = r.stdout.strip() or nome
+        elif SO == "Darwin":
+            r = subprocess.run(["open", "-a", nome], capture_output=True, text=True, timeout=20)
+            if r.returncode != 0:
+                return f"Não encontrei um aplicativo chamado {nome}.", []
+        else:
+            exe = shutil.which(chave) or shutil.which(chave.replace(" ", "-"))
+            if not exe:
+                return f"Não encontrei um aplicativo chamado {nome}.", []
+            subprocess.Popen([exe], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception as exc:  # noqa: BLE001
+        return f"Falha ao abrir {nome}: {exc}", []
+    return f"Abri {nome}.", [{"tipo": "texto", "titulo": "Aplicativo", "texto": f"Abrindo {nome}"}]
+
+
+async def acao_pesquisar(consulta: str) -> tuple[str, list]:
+    def _busca():
+        from openjarvis.tools.web_search import WebSearchTool
+
+        return WebSearchTool().execute(query=consulta)
+
+    try:
+        res = await asyncio.to_thread(_busca)
+        texto = res.content if res.success else ""
+    except Exception as exc:  # noqa: BLE001
+        texto, res = "", None
+        erro = str(exc)
+    else:
+        erro = "" if res.success else res.content
+    if not texto:
+        return f"A pesquisa falhou: {erro or 'sem resultados'}", []
+    itens = []
+    for bloco in re.split(r"\n(?=\d+\.|\*\*|- \*\*|#)", texto)[:6]:
+        url = re.search(r"https?://\S+", bloco)
+        linhas = [l.strip(" *-#") for l in bloco.strip().splitlines() if l.strip()]
+        if linhas:
+            itens.append({"titulo": linhas[0][:120], "texto": " ".join(linhas[1:3])[:240],
+                          "url": url.group(0).rstrip(").,") if url else ""})
+    painel = {"tipo": "lista", "titulo": f"Pesquisa: {consulta}", "itens": itens[:5]}
+    return texto[:3500], [painel]
+
+
+async def acao_mostrar_sobre(assunto: str) -> tuple[str, list]:
+    async with httpx.AsyncClient(timeout=15, headers=UA, follow_redirects=True) as c:
+        for lang in ("pt", "en"):
+            r = await c.get(f"https://{lang}.wikipedia.org/w/api.php", params={
+                "action": "query", "list": "search", "srsearch": assunto, "format": "json", "srlimit": 1})
+            achados = r.json().get("query", {}).get("search", [])
+            if not achados:
+                continue
+            titulo = achados[0]["title"]
+            s = (await c.get(f"https://{lang}.wikipedia.org/api/rest_v1/page/summary/" + quote(titulo.replace(" ", "_")))).json()
+            img = (s.get("originalimage") or s.get("thumbnail") or {}).get("source", "")
+            texto = s.get("extract", "")
+            painel = {"tipo": "imagem", "titulo": s.get("title", titulo), "texto": texto[:600], "imagem": img,
+                      "url": s.get("content_urls", {}).get("desktop", {}).get("page", "")}
+            return f"{s.get('title', titulo)}: {texto[:1500]}", [painel]
+    return f"Não encontrei informações sobre {assunto}.", []
+
+
+CODIGOS_CLIMA = {0: "céu limpo", 1: "quase limpo", 2: "parcialmente nublado", 3: "nublado", 45: "neblina",
+                 48: "neblina", 51: "garoa", 53: "garoa", 55: "garoa forte", 61: "chuva fraca", 63: "chuva",
+                 65: "chuva forte", 71: "neve", 80: "pancadas de chuva", 81: "pancadas de chuva",
+                 82: "pancadas fortes", 95: "trovoadas", 96: "trovoadas com granizo", 99: "trovoadas com granizo"}
+
+
+async def acao_clima(cidade: str) -> tuple[str, list]:
+    async with httpx.AsyncClient(timeout=15, headers=UA) as c:
+        g = (await c.get("https://geocoding-api.open-meteo.com/v1/search",
+                         params={"name": cidade, "count": 1, "language": "pt"})).json()
+        if not g.get("results"):
+            return f"Não encontrei a cidade {cidade}.", []
+        lugar = g["results"][0]
+        w = (await c.get("https://api.open-meteo.com/v1/forecast", params={
+            "latitude": lugar["latitude"], "longitude": lugar["longitude"], "timezone": "auto",
+            "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m",
+            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
+            "forecast_days": 3})).json()
+    cur, d = w["current"], w["daily"]
+    desc = CODIGOS_CLIMA.get(cur["weather_code"], "tempo variável")
+    nome = f"{lugar['name']}, {lugar.get('admin1') or lugar.get('country', '')}"
+    dias = [{"dia": d["time"][i], "max": d["temperature_2m_max"][i], "min": d["temperature_2m_min"][i],
+             "chuva": d["precipitation_probability_max"][i], "desc": CODIGOS_CLIMA.get(d["weather_code"][i], "")}
+            for i in range(len(d["time"]))]
+    painel = {"tipo": "clima", "titulo": nome, "temp": cur["temperature_2m"], "sensacao": cur["apparent_temperature"],
+              "umidade": cur["relative_humidity_2m"], "vento": cur["wind_speed_10m"], "desc": desc, "dias": dias}
+    texto = (f"{nome}: {cur['temperature_2m']}°C, sensação {cur['apparent_temperature']}°C, {desc}, "
+             f"umidade {cur['relative_humidity_2m']}%. Próximos dias: " +
+             "; ".join(f"{x['dia']}: {x['min']} a {x['max']}°C, chuva {x['chuva']}%" for x in dias))
+    return texto, [painel]
+
+
+def _caminho(c: str) -> Path:
+    p = Path(os.path.expandvars(os.path.expanduser(c.strip().strip('"'))))
+    return p if p.is_absolute() else Path.home() / p
+
+
+def acao_ler_arquivo(caminho: str) -> tuple[str, list]:
+    p = _caminho(caminho)
+    if not p.is_file():
+        return f"Arquivo não encontrado: {p}", []
+    texto = p.read_text(encoding="utf-8", errors="replace")[:6000]
+    return texto, [{"tipo": "codigo", "titulo": p.name, "texto": texto[:2500]}]
+
+
+def acao_listar_pasta(caminho: str = "") -> tuple[str, list]:
+    p = _caminho(caminho or "~")
+    if not p.is_dir():
+        return f"Pasta não encontrada: {p}", []
+    itens = sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:60]
+    linhas = [("📁 " if x.is_dir() else "📄 ") + x.name for x in itens]
+    return f"Conteúdo de {p}:\n" + "\n".join(linhas), [{"tipo": "codigo", "titulo": str(p), "texto": "\n".join(linhas)}]
+
+
+def acao_escrever_arquivo(caminho: str, conteudo: str) -> tuple[str, list]:
+    p = _caminho(caminho)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(conteudo, encoding="utf-8")
+    return f"Arquivo salvo em {p}.", [{"tipo": "codigo", "titulo": f"Salvo: {p.name}", "texto": conteudo[:2500]}]
+
+
+def acao_executar_comando(comando: str) -> tuple[str, list]:
+    if SO == "Windows":
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", comando]
+    else:
+        cmd = ["bash", "-lc", comando]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=90, cwd=str(Path.home()),
+                           encoding="utf-8", errors="replace")
+        saida = (r.stdout + ("\n" + r.stderr if r.stderr else "")).strip() or "(sem saída)"
+        resumo = f"Código de saída {r.returncode}.\n{saida[:4000]}"
+    except subprocess.TimeoutExpired:
+        saida = resumo = "O comando passou de 90 segundos e foi interrompido."
+    return resumo, [{"tipo": "codigo", "titulo": f"> {comando[:80]}", "texto": saida[:2500]}]
+
+
+def acao_mostrar_na_tela(titulo: str, texto: str) -> tuple[str, list]:
+    return "Mostrado na tela.", [{"tipo": "texto", "titulo": titulo, "texto": texto[:1500]}]
+
+
+FERRAMENTAS = [
+    ("abrir_site", "Abre um site ou faz uma busca no Google no navegador.",
+     {"endereco": "nome do site (ex.: youtube), endereço (ex.: g1.globo.com) ou o que buscar"}, False),
+    ("abrir_aplicativo", "Abre um aplicativo do computador pelo nome (ex.: calculadora, spotify, word).",
+     {"nome": "nome do aplicativo"}, False),
+    ("pesquisar_web", "Pesquisa na internet e mostra os resultados na tela. Use para notícias e fatos recentes.",
+     {"consulta": "o que pesquisar"}, False),
+    ("mostrar_sobre", "Mostra na tela um resumo com imagem sobre uma pessoa, lugar, coisa ou conceito (Wikipédia).",
+     {"assunto": "o assunto"}, False),
+    ("clima", "Mostra o clima atual e a previsão de uma cidade.", {"cidade": "nome da cidade"}, False),
+    ("status_do_sistema", "Informa CPU, memória, disco, bateria e rede deste computador.", {}, False),
+    ("listar_pasta", "Lista os arquivos de uma pasta (padrão: pasta do usuário).",
+     {"caminho": "caminho da pasta, ex.: ~/Documents"}, False),
+    ("ler_arquivo", "Lê um arquivo de texto e mostra na tela.", {"caminho": "caminho do arquivo"}, False),
+    ("escrever_arquivo", "Cria ou substitui um arquivo de texto. Chame direto: a janela de autorização aparece sozinha para o usuário.",
+     {"caminho": "caminho do arquivo", "conteudo": "texto completo do arquivo"}, True),
+    ("executar_comando", "Executa um comando no terminal do computador (PowerShell no Windows). Chame direto: a janela de autorização aparece sozinha para o usuário; nunca peça confirmação em texto.",
+     {"comando": "o comando exato"}, True),
+    ("mostrar_na_tela", "Mostra um painel de texto na tela (listas, anotações, explicações).",
+     {"titulo": "título curto", "texto": "conteúdo"}, False),
+]
+OPCIONAIS = {"listar_pasta": {"caminho"}}
+EXECUTORES = {
+    "abrir_site": acao_abrir_site, "abrir_aplicativo": acao_abrir_aplicativo, "pesquisar_web": acao_pesquisar,
+    "mostrar_sobre": acao_mostrar_sobre, "clima": acao_clima,
+    "status_do_sistema": lambda: (json.dumps(status_sistema(), ensure_ascii=False), [{"tipo": "sistema"}]),
+    "listar_pasta": acao_listar_pasta, "ler_arquivo": acao_ler_arquivo, "escrever_arquivo": acao_escrever_arquivo,
+    "executar_comando": acao_executar_comando, "mostrar_na_tela": acao_mostrar_na_tela,
+}
+ARRISCADAS = {nome for nome, _d, _p, risco in FERRAMENTAS if risco}
+
+
+def esquema_ferramentas() -> list:
+    out = []
+    for nome, desc, params, _r in FERRAMENTAS:
+        out.append({"type": "function", "function": {
+            "name": nome, "description": desc,
+            "parameters": {"type": "object",
+                           "properties": {k: {"type": "string", "description": v} for k, v in params.items()},
+                           "required": [k for k in params if k not in OPCIONAIS.get(nome, set())]}}})
+    return out
+
+
+COMANDO_EXPLICITO = re.compile(r"(?:execut\w*|rod\w*)\s+(?:o\s+|este\s+|esse\s+)?comando\s*:?\s*(.+)$", re.I | re.S)
+PEDE_ACAO = re.compile(
+    r"\b(abr[ae]|abrir|execut|rod[ae]|rodar|cri[ae]|criar|escrev|salv[ae]|pesquis|procur|busqu|mostr|clima|tempo|"
+    r"temperatura|status|sistema|list[ae]|leia|ler|arquivo|pasta|comando|toque|tocar|quem (foi|é)|o que é)", re.I)
+
+
+def prompt_sistema() -> str:
+    agora = time.strftime("%A, %d/%m/%Y, %H:%M")
+    return f"""Você é o J.A.R.V.I.S., a inteligência artificial pessoal do usuário, rodando no computador dele ({SO}).
+Personalidade: mordomo britânico refinado, leal, calmo, eficiente, com humor seco e sutil. Trate o usuário por "{ESTADO['nome']}".
+Responda SEMPRE em português do Brasil. Suas respostas são FALADAS: no máximo 2 ou 3 frases curtas,
+sem markdown, sem listas, sem emojis. Detalhes longos vão para a tela com as ferramentas, não para a fala.
+Você controla o computador com ferramentas: use-as sempre que o pedido envolver abrir algo, pesquisar,
+mostrar informações ou imagens, clima, sistema, arquivos ou comandos. Ao mostrar algo, diga em uma frase o que está na tela.
+Para comandos no Windows use PowerShell. Nunca invente resultados de ferramentas.
+REGRA CRÍTICA: você só pode dizer que abriu, executou, criou, pesquisou ou mostrou algo DEPOIS de chamar a ferramenta
+correspondente e receber o resultado. Se o usuário pede para executar um comando, chame executar_comando
+(o sistema pede a autorização dele sozinho; não pergunte antes).
+Agora: {agora}. Pasta do usuário: {Path.home()}."""
+
+
+async def executar_ferramenta(nome: str, args: dict) -> tuple[str, list]:
+    fn = EXECUTORES.get(nome)
+    if fn is None:
+        return f"Ferramenta desconhecida: {nome}", []
+    try:
+        if asyncio.iscoroutinefunction(fn):
+            return await fn(**args)
+        return await asyncio.to_thread(fn, **args)
+    except TypeError as exc:
+        return f"Argumentos inválidos para {nome}: {exc}", []
+    except Exception as exc:  # noqa: BLE001
+        return f"Erro em {nome}: {exc}", []
+
+
+def _sse(evento: dict) -> str:
+    return "data: " + json.dumps(evento, ensure_ascii=False) + "\n\n"
+
+
+@app.post("/api/chat")
+async def api_chat(request: Request):
+    corpo = await request.json()
+    historico = [m for m in corpo.get("messages", []) if m.get("role") in ("user", "assistant")][-12:]
+    ESTADO["nome"] = (corpo.get("nome") or ESTADO["nome"]).strip() or "senhor"
+    modelo = corpo.get("model") or ESTADO["model"]
+
+    async def gerar():
+        msgs = [{"role": "system", "content": prompt_sistema()}, *historico]
+        async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10)) as c:
+            usou_ferramenta = cobrou = False
+            ultimo = next((m.get("content", "") for m in reversed(historico) if m.get("role") == "user"), "")
+            pede_acao = bool(PEDE_ACAO.search(ultimo))
+            for _rodada in range(7):
+                if await request.is_disconnected():
+                    return
+                try:
+                    r = await c.post(f"{OLLAMA}/api/chat", json={
+                        "model": modelo, "messages": msgs, "tools": esquema_ferramentas(), "stream": False,
+                        "think": False, "options": {"temperature": 0.4}})
+                    r.raise_for_status()
+                except Exception as exc:  # noqa: BLE001
+                    yield _sse({"tipo": "erro", "texto": f"Não consegui falar com o modelo ({exc})."})
+                    return
+                msg = r.json().get("message", {})
+                chamadas = msg.get("tool_calls") or []
+                explicito = COMANDO_EXPLICITO.search(ultimo)
+                if not chamadas and explicito and not usou_ferramenta:
+                    # pedido literal de comando: monta a chamada (a autorização continua obrigatória)
+                    chamadas = [{"function": {"name": "executar_comando",
+                                              "arguments": {"comando": explicito.group(1).strip().strip("`\"'")}}}]
+                    msg = {"content": ""}
+                if not chamadas and pede_acao and not usou_ferramenta and not cobrou:
+                    # o modelo respondeu sem agir: cobra uma vez antes de aceitar
+                    cobrou = True
+                    msgs.append({"role": "assistant", "content": msg.get("content", "")})
+                    msgs.append({"role": "user", "content": "(sistema) Você não chamou nenhuma ferramenta. Se o pedido "
+                                 "exige uma ação, chame a ferramenta adequada agora. Se não exige, repita a resposta."})
+                    continue
+                if not chamadas:
+                    texto = re.sub(r"<think>.*?</think>", "", msg.get("content", ""), flags=re.S).strip()
+                    yield _sse({"tipo": "resposta", "texto": texto or "Perdão, não consegui formular uma resposta."})
+                    return
+                usou_ferramenta = True
+                msgs.append({"role": "assistant", "content": msg.get("content", ""), "tool_calls": chamadas})
+                for ch in chamadas:
+                    nome = ch.get("function", {}).get("name", "")
+                    args = ch.get("function", {}).get("arguments") or {}
+                    if isinstance(args, str):
+                        try:
+                            args = json.loads(args)
+                        except ValueError:
+                            args = {}
+                    yield _sse({"tipo": "acao", "nome": nome, "args": args})
+                    if nome in ARRISCADAS:
+                        pid = uuid.uuid4().hex
+                        fut = asyncio.get_running_loop().create_future()
+                        ESTADO["pendentes"][pid] = fut
+                        yield _sse({"tipo": "confirmar", "id": pid, "nome": nome, "args": args})
+                        try:
+                            ok = await asyncio.wait_for(fut, timeout=120)
+                        except asyncio.TimeoutError:
+                            ok = False
+                        finally:
+                            ESTADO["pendentes"].pop(pid, None)
+                        if not ok:
+                            resultado, paineis = "O usuário NÃO autorizou esta ação. Não tente de novo.", []
+                        else:
+                            resultado, paineis = await executar_ferramenta(nome, args)
+                    else:
+                        resultado, paineis = await executar_ferramenta(nome, args)
+                    for p in paineis:
+                        yield _sse({"tipo": "painel", "painel": p})
+                    msgs.append({"role": "tool", "tool_name": nome, "content": resultado[:6000]})
+            yield _sse({"tipo": "resposta", "texto": "Concluí as ações, " + ESTADO["nome"] + "."})
+
+    return StreamingResponse(gerar(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/api/confirm")
+async def api_confirm(request: Request):
+    corpo = await request.json()
+    fut = ESTADO["pendentes"].get(corpo.get("id", ""))
+    if fut and not fut.done():
+        fut.set_result(bool(corpo.get("ok")))
+        return {"ok": True}
+    return JSONResponse({"erro": "nada pendente"}, status_code=404)
+
+
+@app.get("/api/health")
+async def api_health():
+    modelos = []
+    try:
+        async with httpx.AsyncClient(timeout=5) as c:
+            modelos = [m["name"] for m in (await c.get(f"{OLLAMA}/api/tags")).json().get("models", [])]
+    except Exception:  # noqa: BLE001
+        pass
+    return {"model": ESTADO["model"], "modelos": modelos, "ollama": bool(modelos),
+            "stt": (await asyncio.to_thread(stt)) is not None, "tts": (await asyncio.to_thread(tts)) is not None}
+
+
+@app.get("/")
+async def pagina():
+    return FileResponse(AQUI / "hud.html", headers={"Cache-Control": "no-cache"})
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Jarvis HUD")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--model", default=os.environ.get("JARVIS_MODEL", "qwen3.5:9b"))
+    a = ap.parse_args()
+    try:
+        tags = httpx.get(f"{OLLAMA}/api/tags", timeout=5).json().get("models", [])
+        nomes = [m["name"] for m in tags]
+    except Exception:  # noqa: BLE001
+        nomes = []
+    ESTADO["model"] = a.model if (a.model in nomes or not nomes) else nomes[0]
+    if nomes and a.model not in nomes:
+        print(f"[aviso] Modelo {a.model} não encontrado; usando {ESTADO['model']}. Rode: ollama pull {a.model}")
+    print(f"\n  J.A.R.V.I.S. HUD em http://127.0.0.1:{a.port}  (modelo: {ESTADO['model']})\n")
+    uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
