@@ -54,9 +54,12 @@
   <input id="o-nome" placeholder="senhor">
   <label>VOZ</label>
   <select id="o-voz">
+    <option value="">A configurada no computador</option>
     <option value="pf_dora">Dora (feminina, local)</option>
     <option value="pm_alex">Alex (masculina, local)</option>
     <option value="pm_santa">Santa (masculina grave, local)</option>
+    <option value="onyx">Onyx (OpenAI, masculina grave)</option>
+    <option value="echo">Echo (OpenAI, masculina)</option>
     <option value="iphone">Voz do iPhone</option>
   </select>
   <label>MODELO</label>
@@ -76,7 +79,7 @@
 <script>
 "use strict";
 // ---------- Ajustes ----------
-const opt = Object.assign({ nome: "senhor", voz: "pf_dora", modelo: "", sens: "2.4" },
+const opt = Object.assign({ nome: "senhor", voz: "", modelo: "", sens: "2.4" },
   JSON.parse(localStorage.getItem("jarvis-opt") || "{}"));
 let history = JSON.parse(localStorage.getItem("jarvis-hist") || "[]");
 const $ = (id) => document.getElementById(id);
@@ -247,7 +250,7 @@ function cleanForSpeech(s) {
 async function synth(text) {
   if (opt.voz === "iphone" || !caps.tts) return { native: text };
   const r = await fetch("/v1/speech/synthesize", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, voice_id: opt.voz }) });
+    body: JSON.stringify(opt.voz ? { text, voice_id: opt.voz } : { text }) });
   if (!r.ok) return { native: text };
   return { buf: await ctx.decodeAudioData(await r.arrayBuffer()) };
 }

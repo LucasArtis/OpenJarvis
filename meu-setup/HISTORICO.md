@@ -49,6 +49,14 @@ rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)
 - [ ] Ideias futuras: modelo maior (`qwen3.5:9b`) se o computador aguentar; conectar e-mail/agenda;
       iniciar o Jarvis automaticamente com o computador.
 
+## Voz no Windows (10/12)
+- `jarvis chat --voice` FUNCIONOU no Windows: ouviu e respondeu em português (Enter para falar, silêncio encerra).
+- O modelo pequeno "finge" que troca de voz; a voz só muda por configuração (`jarvis config set speech.voice_id ...`).
+- Pedido: voz parecida com o Jarvis dos filmes. Não copiamos voz de ator real; opções: OpenAI TTS `onyx`/`echo`
+  (`speech.tts_backend=openai_tts`, chave em OPENAI_API_KEY, pago e na nuvem) ou local `pm_alex`/`pm_santa`.
+- `jarvis.html` agora usa por padrão a voz configurada no computador (opção "A configurada no computador").
+- Persona no terminal: `jarvis chat --voice --system-prompt "Você é o Jarvis..."`.
+
 ## Limitações combinadas
 - O iPhone não escuta com a tela bloqueada ("Hey Jarvis" sem abrir o app não é possível na web).
 - O computador precisa ficar ligado; a velocidade depende dele (melhor com Mac M-series ou GPU NVIDIA).
