@@ -18,6 +18,9 @@ Instale o app **Tailscale** e entre com a mesma conta do computador.
   abra no Safari o endereço `https://…ts.net/jarvis.html` que aparecer, e use
   Compartilhar → **Adicionar à Tela de Início**. Abra o ícone "Jarvis" e toque na esfera.
 
+## Histórico
+Resumo da conversa e próximos passos: [HISTORICO.md](HISTORICO.md)
+
 ## Dicas
 - Toque na esfera enquanto ele fala para interromper. Diga "até logo, Jarvis" para encerrar.
 - ⚙︎ no canto: voz (Dora, Alex, Santa ou a do iPhone), como ele te chama, modelo e sensibilidade do microfone.

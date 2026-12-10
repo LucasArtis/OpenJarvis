@@ -1,0 +1,48 @@
+# Histórico do projeto "Jarvis no computador e no iPhone"
+
+Resumo da conversa com o Claude (sessão de 10/12/2026), para continuar em sessões futuras.
+Idioma combinado: **sempre responder em português do Brasil.**
+
+## Objetivo
+Ter um "Jarvis" (estilo assistente do Tony Stark) com **conversa por voz em português**,
+rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)** e **no iPhone 17 Pro**.
+
+## O que foi feito
+1. Clonado o OpenJarvis (framework de IA local de Stanford). Testes: 10.148 passaram, 2 falharam
+   só por bloqueio de rede da nuvem (99,98%).
+2. Instalados no contêiner de teste: dependências, Ollama e o modelo `qwen3.5:2b`. O `jarvis ask` respondeu em português.
+3. Configurada a voz em PT-BR (`jarvis config set ...`):
+   `speech.language=pt`, `speech.model=small`, `speech.tts_backend=kokoro`, `speech.voice_id=pf_dora`.
+   Testado: Kokoro falou "Boa noite, senhor..." e o Whisper transcreveu igual.
+4. Criados os scripts desta pasta:
+   - `instalar-mac-linux.sh`: testado do zero num usuário Linux limpo (ok).
+   - `instalar-windows.ps1`: **ainda não testado** (não havia Windows disponível).
+   - `jarvis-celular.sh` / `.ps1`: liga o Jarvis e publica via `tailscale serve` (HTTPS) para o iPhone.
+   - `jarvis.html`: **modo Jarvis**, com esfera animada, conversa sem as mãos, persona de mordomo britânico,
+     respostas faladas e ajustes (voz Dora/Alex/Santa/iPhone, tratamento, modelo, sensibilidade).
+     Testado de ponta a ponta num iPhone simulado: ouviu "qual é a capital da França?" e respondeu falando.
+5. Tudo salvo no fork `LucasArtis/openjarvis`, branch `claude/meu-setup-jarvis`.
+
+## Detalhes técnicos importantes (aprendidos nos testes)
+- A interface exige **npm 11.19+** (`engine-strict`); o script atualiza.
+- Sem `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.ts.net`, o endereço do Tailscale dá **403**; o script do celular já define.
+- O `jarvis gui` liga o servidor com `uv run --extra desktop` dentro de `src/`; por isso o script instala
+  `desktop` e `voice` também em `src/.venv` (senão o servidor fica sem voz).
+- O Kokoro fica no extra `voice` (não no `desktop`). O espeak-ng vem embutido (`espeakng_loader`).
+  No Linux é preciso PortAudio (`libportaudio2`).
+- O iPhone só libera o microfone em HTTPS: por isso o Tailscale.
+- Na 1ª abertura da interface aparece "Win a Mac mini": escolher **Continue without sharing**.
+
+## Situação atual / próximos passos
+- [x] Tailscale instalado no iPhone (falta login com a mesma conta do computador).
+- [ ] Instalar no **Mac** (recomendado como principal) com `bash instalar-mac-linux.sh`.
+- [ ] Instalar no **Windows** com `instalar-windows.ps1` (primeiro teste real; reportar erros).
+- [ ] Tailscale nos computadores, mesma conta.
+- [ ] Rodar `jarvis-celular`, abrir `https://<pc>.ts.net/jarvis.html` no Safari → Adicionar à Tela de Início.
+- [ ] Ideias futuras: modelo maior (`qwen3.5:9b`) se o computador aguentar; conectar e-mail/agenda;
+      iniciar o Jarvis automaticamente com o computador.
+
+## Limitações combinadas
+- O iPhone não escuta com a tela bloqueada ("Hey Jarvis" sem abrir o app não é possível na web).
+- O computador precisa ficar ligado; a velocidade depende dele (melhor com Mac M-series ou GPU NVIDIA).
+- O vídeo de referência do Instagram não pôde ser aberto (site bloqueado na nuvem).
