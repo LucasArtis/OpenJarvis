@@ -107,6 +107,18 @@ rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)
 - Testado no contêiner com nuvem falsa + Playwright (sem erros). Não testável aqui: internet real (Wikipédia,
   notícias, cotações, mapas), captura de tela e volume/brilho do Windows.
 
+## Desempenho e autoajuste (10/12)
+- Usuário viu 100% de CPU. Causas achadas: animações CSS infinitas (fundo e ponto pulsando) faziam o navegador
+  recompor a tela inteira 60x/s (~75% de um núcleo só nisso); a bolha era desenhada na tela inteira; layout
+  recalculado a cada quadro; servidor listava todos os processos a cada 2 s e carregava Whisper/Kokoro sem uso.
+- Correções: bolha desenhada só na sua área; quadros reduzidos quando parada; movimentos do fundo no laço da bolha;
+  estilos só mudam quando o valor muda; status leve; Whisper/Kokoro só carregam se usados (modo nuvem).
+- **Autoajuste a cada segundo**: mede tempo de quadro, quadros atrasados e CPU do PC, e muda entre 5 níveis
+  (mínima → máxima: resolução, quadros/s, partículas, passos do raymarching, vidro, fundo). Botão "Qualidade" trava/destrava.
+- Medido no contêiner (sem placa de vídeo, tudo em software): navegador parado 180% → 73% de um núcleo no nível leve.
+- Microfone simples: aceita variações que o Edge ouve no lugar de "Jarvis" (Jarbas, Jarvas...) e escolhe entre
+  4 alternativas a que contém o nome.
+
 ## Limitações combinadas
 - O iPhone não escuta com a tela bloqueada ("Hey Jarvis" sem abrir o app não é possível na web).
 - O computador precisa ficar ligado; a velocidade depende dele (melhor com Mac M-series ou GPU NVIDIA).

@@ -208,7 +208,7 @@ _rede_antes = {"t": time.time(), "io": psutil.net_io_counters()}
 psutil.cpu_percent(None)
 
 
-def status_sistema() -> dict:
+def status_sistema(detalhado: bool = False) -> dict:
     agora = time.time()
     io = psutil.net_io_counters()
     dt = max(0.5, agora - _rede_antes["t"])
@@ -220,7 +220,8 @@ def status_sistema() -> dict:
     disco = psutil.disk_usage(raiz)
     bat = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
     procs = []
-    for p in psutil.process_iter(["name", "memory_info"]):
+    # a lista de processos é cara: só quando o usuário pergunta pelo computador
+    for p in (psutil.process_iter(["name", "memory_info"]) if detalhado else []):
         try:
             procs.append((p.info["memory_info"].rss, p.info["name"]))
         except Exception:
@@ -1032,7 +1033,7 @@ EXECUTORES = {
     "abrir_site": acao_abrir_site, "abrir_aplicativo": acao_abrir_aplicativo, "pesquisar_web": acao_pesquisar,
     "mostrar_sobre": acao_mostrar_sobre, "mostrar_mapa": acao_mostrar_mapa, "clima": acao_clima,
     "noticias": acao_noticias, "cotacoes": acao_cotacoes, "resumir_pagina": acao_resumir_pagina,
-    "status_do_sistema": lambda: (json.dumps(status_sistema(), ensure_ascii=False), [{"tipo": "sistema"}]),
+    "status_do_sistema": lambda: (json.dumps(status_sistema(True), ensure_ascii=False), [{"tipo": "sistema"}]),
     "controlar_pc": acao_controlar_pc, "desligar_pc": acao_desligar_pc, "ver_tela": acao_ver_tela,
     "memoria": acao_memoria, "notas": acao_notas, "lembrete": acao_lembrete, "timer": acao_timer,
     "cancelar_avisos": acao_cancelar_avisos,
@@ -1270,7 +1271,7 @@ def _sse(evento: dict) -> str:
 
 # ------------------------------------------------------------- pré-roteador
 # Pedidos óbvios viram ação direto, sem esperar o modelo decidir: o painel aparece sempre e mais rápido.
-_TIRA_CHAMADO = re.compile(r"^\W*(?:ei\W+|ok\W+|ô\W+|oi\W+)?(?:jarvis|jarves|jervis|djarvis)\W*", re.I)
+_TIRA_CHAMADO = re.compile(r"^\W*(?:ei\W+|ok\W+|ô\W+|oi\W+)?(?:jarvis|jarves|jervis|djarvis|jarbas|jarvas|jarvez|jarviz|j[aá]rvis)\W*", re.I)
 _LIMPA = lambda x: re.sub(r"^\s*(?:d[aoe]s?|n[oa]s?|em|para|pra|sobre)\s+", "", x.strip(" ?!.,;")).strip()
 _CIDADE = r"(?:em|de|d[oa]|para|pra|n[oa])\s+([A-Za-zÀ-ú][\wÀ-ú' .-]{1,40}?)\s*(?:hoje|amanh[ãa]|agora)?\s*[?.!]*$"
 
@@ -1547,7 +1548,7 @@ def main() -> None:
     if nv:
         print(f"\n  J.A.R.V.I.S. HUD em http://127.0.0.1:{a.port}  (cérebro na nuvem: {nv['nome']} · {nv['modelo']})")
         print("  Cérebro carregado. Pode falar com o Jarvis!\n", flush=True)
-        threading.Thread(target=lambda: [fn() for fn in (stt, tts)], daemon=True).start()
+        # com a nuvem, ouvir e falar ficam com o Edge: Whisper e Kokoro só carregam se forem usados
     else:
         print(f"\n  J.A.R.V.I.S. HUD em http://127.0.0.1:{a.port}  (cérebro local: {ESTADO['model']})")
         print("  Carregando o cérebro na memória (aguarde a mensagem 'Cérebro carregado')...\n", flush=True)

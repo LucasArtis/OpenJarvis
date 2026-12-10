@@ -17,14 +17,17 @@
   .mono { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
 
   /* manchas suaves no fundo: dão algo para o vidro desfocar (pulsam com a voz) */
-  .mancha { position: fixed; border-radius: 50%; filter: blur(70px); pointer-events: none; z-index: 0; }
-  #m1 { width: 46vw; height: 46vw; left: -8vw; top: 40vh; background: radial-gradient(circle, #ffffff, transparent 70%); animation: deriva1 38s ease-in-out infinite alternate; }
-  #m2 { width: 40vw; height: 40vw; right: -6vw; top: -12vh; background: radial-gradient(circle, #cfcfcf, transparent 70%); animation: deriva2 44s ease-in-out infinite alternate; }
-  #m3 { width: 30vw; height: 30vw; left: 40vw; bottom: -14vh; background: radial-gradient(circle, #dadada, transparent 70%); animation: deriva1 52s ease-in-out infinite alternate-reverse; }
-  @keyframes deriva1 { to { transform: translate(18vw, -22vh) scale(1.15); } }
-  @keyframes deriva2 { to { transform: translate(-16vw, 30vh) scale(.9); } }
+  .mancha { position: fixed; border-radius: 50%; pointer-events: none; z-index: 0; will-change: transform; }
+  body.sem-fundo .mancha { animation-play-state: paused; }
+  body.leve .vidro { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; background: rgba(248,248,248,.9); }
+  #m1 { width: 46vw; height: 46vw; left: -8vw; top: 40vh; background: radial-gradient(circle, #ffffff, transparent 70%); }
+  #m2 { width: 40vw; height: 40vw; right: -6vw; top: -12vh; background: radial-gradient(circle, #cfcfcf, transparent 70%); }
+  #m3 { width: 30vw; height: 30vw; left: 40vw; bottom: -14vh; background: radial-gradient(circle, #dadada, transparent 70%); }
+  /* (o movimento das manchas e o pulso do ponto são feitos pelo laço da bolha: animação CSS infinita
+     obrigava o navegador a recompor a tela inteira 60x por segundo) */
 
-  canvas#bolha, canvas#particulas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1; pointer-events: none; }
+  /* as telas de desenho cobrem só a área da bolha (bem menos pixels) e andam por transform */
+  canvas#bolha, canvas#particulas { position: fixed; left: 0; top: 0; z-index: 1; pointer-events: none; will-change: transform; }
   canvas#bolha { pointer-events: auto; }
 
   /* linha central, como na referência */
@@ -45,14 +48,13 @@
   #g-cpu { vertical-align: middle; margin-left: 8px; }
   .pisca { animation: pisca 1s 2; } @keyframes pisca { 50% { opacity: .2; } }
 
-  #estado { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); color: var(--ink2); display: flex; gap: 10px; align-items: center; }
+  #estado { position: fixed; z-index: 3; left: 50%; top: 0; transform: translateX(-50%); color: var(--ink2); display: flex; gap: 10px; align-items: center; }
   #estado span { transition: opacity .25s, filter .25s; } #estado span.troca { opacity: 0; filter: blur(4px); }
   #estado i { transition: opacity .4s; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); opacity: .25; }
-  body.ouvindo #estado i { opacity: 1; animation: pulsa 1.2s infinite; }
-  body.pensando #estado i { opacity: 1; animation: pulsa .35s infinite; }
+  body.ouvindo #estado i, body.pensando #estado i { opacity: 1; transition: none; }
   @keyframes pulsa { 50% { transform: scale(1.9); opacity: .35; } }
 
-  #legenda { position: fixed; z-index: 3; left: 50%; transform: translateX(-50%); width: min(680px, 84vw); height: 96px; text-align: center;
+  #legenda { position: fixed; z-index: 3; left: 50%; top: 0; transform: translateX(-50%); width: min(680px, 84vw); height: 96px; text-align: center;
     font-size: 16px; line-height: 1.5; color: var(--ink); opacity: 0; transition: opacity .5s; }
   #legenda.on { opacity: 1; }
   #legenda small { display: block; color: var(--ink2); margin-bottom: 6px; }
@@ -67,7 +69,7 @@
   .w.on { opacity: 1; filter: none; }
 
   /* conteúdo dentro da bolha */
-  #dentro { position: fixed; z-index: 2; display: flex; align-items: center; justify-content: center; text-align: center;
+  #dentro { position: fixed; z-index: 2; left: 0; top: 0; will-change: transform; display: flex; align-items: center; justify-content: center; text-align: center;
     pointer-events: none; opacity: 0; filter: blur(10px); transition: opacity .5s var(--suave), filter .5s; overflow: hidden; }
   #dentro.on { opacity: 1; filter: none; }
   #dentro.clicavel { pointer-events: auto; cursor: pointer; }
@@ -112,7 +114,7 @@
 
   /* cartões de vidro */
   #cartoes { position: fixed; z-index: 4; right: 56px; bottom: 96px; width: 370px; display: flex; flex-direction: column; gap: 14px; }
-  .vidro { background: rgba(255,255,255,.34); backdrop-filter: blur(26px) saturate(1.5); -webkit-backdrop-filter: blur(26px) saturate(1.5);
+  .vidro { background: rgba(255,255,255,.34); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
     border: 1px solid rgba(255,255,255,.75); border-radius: 22px;
     box-shadow: 0 18px 50px rgba(0,0,0,.08), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(0,0,0,.04); }
   .cartao { padding: 18px 20px; flex-shrink: 0; max-height: 42vh; overflow: auto; position: relative; animation: surge .7s var(--mola); }
@@ -208,6 +210,7 @@
   <button id="ouvido" title="Quem transcreve sua voz">Audição: —</button>
   <button id="voz" title="Quem fala">Voz: —</button>
   <button id="sons" title="Efeitos sonoros">Sons: ligados</button>
+  <button id="qualidade" title="Ajusta sozinha a cada segundo conforme o uso do PC. Clique para travar/destravar">Qualidade: auto</button>
   <button id="mic">Microfone: ativo</button>
 </div>
 
@@ -236,7 +239,7 @@ function palavras(texto) {
 const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p,0.,1.); }`;
 const FS = `
 precision highp float;
-uniform vec2 uC; uniform float uR, uT, uFase, uLevel, uThink, uMorph, uKick, uVidro; uniform vec3 uBox;
+uniform vec2 uC; uniform float uR, uT, uFase, uLevel, uThink, uMorph, uKick, uVidro, uPassos; uniform vec3 uBox;
 float wob(vec3 p, float t){
   return sin(p.x*2.1+t)*sin(p.y*2.4+t*1.3)*sin(p.z*1.9+t*.7)*.6
        + sin(p.x*4.3-t*1.7+p.y*2.)*sin(p.z*3.7+t*1.1)*.25
@@ -273,7 +276,8 @@ void main(){
   if (abs(uv.x) > bx || abs(uv.y) > by) { gl_FragColor = vec4(0.); return; }
   vec3 ro = vec3(uv, 3.), rd = vec3(0., 0., -1.);
   float t = 0., md = 1e3; bool hit = false;
-  for (int i = 0; i < 70; i++) {
+  for (int i = 0; i < 64; i++) {
+    if (float(i) >= uPassos) break;
     float d = mapa(ro + rd*t); md = min(md, d);
     if (d < .001) { hit = true; break; }
     t += d*.75; if (t > 6.) break;
@@ -295,9 +299,8 @@ void main(){
   gl_FragColor = vec4(vec3(c, c, c*1.012), 1.);
 }`;
 const cv = $("bolha");
-const gl = cv.getContext("webgl", { premultipliedAlpha: true, antialias: false, alpha: true });
-let U = {}, DPR_MAX = Math.min(window.devicePixelRatio || 1, 1.5), DPR = DPR_MAX;
-let mediaQuadro = 16, ajusteEm = 0;
+const gl = cv.getContext("webgl", { premultipliedAlpha: true, antialias: false, alpha: true, powerPreference: "low-power" });
+let U = {};
 function compila(tipo, src) { const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
 if (gl) {
@@ -306,14 +309,70 @@ if (gl) {
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  ["uC", "uR", "uT", "uFase", "uLevel", "uThink", "uMorph", "uKick", "uBox", "uVidro"].forEach(k => U[k] = gl.getUniformLocation(pr, k));
+  ["uC", "uR", "uT", "uFase", "uLevel", "uThink", "uMorph", "uKick", "uBox", "uVidro", "uPassos"].forEach(k => U[k] = gl.getUniformLocation(pr, k));
 }
 const pc = $("particulas"), p2 = pc.getContext("2d");
-function redimensiona() {
-  cv.width = innerWidth * DPR; cv.height = innerHeight * DPR; gl && gl.viewport(0, 0, cv.width, cv.height);
-  pc.width = innerWidth; pc.height = innerHeight;
+
+// =================== qualidade automática (reavaliada a cada segundo) ===================
+// Mede o próprio desempenho (tempo de cada quadro, quadros atrasados) e o uso de CPU do PC,
+// e sobe ou desce a qualidade sozinha: menos pixels, menos quadros, menos partículas, vidro mais simples.
+const NIVEIS = [
+  { nome: "mínima",      dpr: .5,   fps: 24, parado: 8,  part: 0,  passos: 30, vidro: false, fundo: false },
+  { nome: "leve",        dpr: .65,  fps: 30, parado: 12, part: 18, passos: 36, vidro: false, fundo: false },
+  { nome: "equilibrada", dpr: .8,   fps: 40, parado: 15, part: 32, passos: 44, vidro: true,  fundo: true },
+  { nome: "alta",        dpr: 1,    fps: 60, parado: 24, part: 48, passos: 52, vidro: true,  fundo: true },
+  { nome: "máxima",      dpr: 1.25, fps: 60, parado: 45, part: 72, passos: 62, vidro: true,  fundo: true },
+];
+let nivelQ = Math.min(4, Math.max(0, +(localStorage.getItem("hud-qualidade") ?? 2)));
+let autoQ = localStorage.getItem("hud-qualidade-auto") !== "off";
+let Q = NIVEIS[nivelQ], escala = 1;               // escala: ajuste fino de resolução dentro do nível
+const DPR_TELA = window.devicePixelRatio || 1;
+let DPR = Math.min(Q.dpr, DPR_TELA);
+const med = { quadros: 0, trabalho: 0, atrasos: 0, ruim: 0, bom: 0, subiuEm: 0, travaAte: 0 };
+function mostraQualidade() { const b = $("qualidade"); if (b) b.textContent = "Qualidade: " + (autoQ ? "auto · " : "fixa · ") + Q.nome; }
+function aplicaNivel(n) {
+  nivelQ = n; Q = NIVEIS[n]; localStorage.setItem("hud-qualidade", n);
+  document.body.classList.toggle("leve", !Q.vidro); document.body.classList.toggle("sem-fundo", !Q.fundo);
+  mostraQualidade();
 }
-addEventListener("resize", redimensiona); redimensiona();
+function autoAjuste() {
+  if (document.hidden) { med.quadros = med.trabalho = med.atrasos = 0; return; }
+  const trab = med.quadros ? med.trabalho / med.quadros : 0;       // ms de JS por quadro
+  const atraso = med.quadros ? med.atrasos / med.quadros : 0;      // fração de quadros que chegaram tarde
+  const cpu = ultimoStatus ? ultimoStatus.cpu : 0;                 // CPU do PC inteiro
+  const pesado = cpu > 85 || trab > 7 || atraso > .2;
+  const folga = cpu < 55 && trab < 3.5 && atraso < .04;
+  if (pesado) { med.ruim++; med.bom = 0; escala = Math.max(.7, escala * .9); }
+  else if (folga) { med.bom++; med.ruim = 0; escala = Math.min(1, escala * 1.04); }
+  else { med.ruim = 0; med.bom = Math.max(0, med.bom - 1); }
+  const agora = performance.now();
+  if (autoQ) {
+    if (med.ruim >= 2 && nivelQ > 0) {
+      // desceu logo depois de subir: não tenta subir de novo por 1 minuto (evita ficar oscilando)
+      if (agora - med.subiuEm < 12000) med.travaAte = agora + 60000;
+      aplicaNivel(nivelQ - 1); med.ruim = 0; escala = 1;
+    } else if (med.bom >= 6 && nivelQ < NIVEIS.length - 1 && agora > med.travaAte) {
+      aplicaNivel(nivelQ + 1); med.bom = 0; med.subiuEm = agora; escala = .85;
+    }
+  }
+  const novo = Math.min(Q.dpr * escala, DPR_TELA);
+  if (Math.abs(novo - DPR) > .03) { DPR = novo; caixaB.w = 0; }   // força refazer o buffer no próximo quadro
+  med.quadros = med.trabalho = med.atrasos = 0;
+}
+setInterval(autoAjuste, 1000);
+
+// as telas de desenho têm só o tamanho da bolha (arredondado em blocos de 64 px para não refazer toda hora)
+const caixaB = { w: 0, h: 0 }, caixaP = { w: 0, h: 0 };
+function ajustaTela(el, cx, w, h, escalaPx) {
+  const W = Math.min(Math.ceil(w / 64) * 64, innerWidth + 128), H = Math.min(Math.ceil(h / 64) * 64, innerHeight + 128);
+  if (W > cx.w || H > cx.h || W < cx.w - 192 || H < cx.h - 192 || !cx.w) {
+    cx.w = W; cx.h = H; el.width = Math.round(W * escalaPx); el.height = Math.round(H * escalaPx);
+    el.style.width = W + "px"; el.style.height = H + "px";
+    return true;
+  }
+  return false;
+}
+addEventListener("resize", () => { caixaB.w = caixaP.w = 0; });
 
 // forma atual (F) e alvo (A); a atual persegue o alvo como uma mola
 const F = { morph: 0, hw: 1, hh: 1, rr: 1, nivel: 0, pensa: 0, vidro: 0 };
@@ -325,7 +384,7 @@ function mola(k, dt, rigidez = 70, amortece = 11) {
   V[k] += (A[k] - F[k]) * rigidez * dt; V[k] *= Math.exp(-amortece * dt); F[k] += V[k] * dt;
 }
 const suave = (atual, alvo, dt, taxa) => atual + (alvo - atual) * (1 - Math.exp(-taxa * dt));
-function cutuca(f = 1) { kick = Math.min(1.2, kick + f); ondas.push({ t: 0, forte: Math.min(1, f) }); }
+function cutuca(f = 1) { kick = Math.min(1.2, kick + f); if (Q.part) ondas.push({ t: 0, forte: Math.min(1, f) }); }
 let level = 0, outLevel = 0, modo = "orb";
 const raio = () => Math.min(innerHeight * .31, innerWidth * .2);
 const t0 = performance.now();
@@ -337,20 +396,29 @@ const ondas = []; let picoAnt = 0;
 // paralaxe: a interface acompanha levemente o mouse
 const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
 addEventListener("mousemove", (e) => { mouse.x = e.clientX / innerWidth * 2 - 1; mouse.y = e.clientY / innerHeight * 2 - 1; });
+let telaP = { x: 0, y: 0 };
 function desenhaParticulas(cx, cy, w, h, rr, dt, t) {
-  p2.clearRect(0, 0, pc.width, pc.height);
-  const R = raio(), ag = 1 + F.pensa * 2.4 + F.nivel * 3;
+  const R = raio(), mg = R * .85;
+  const novo = ajustaTela(pc, caixaP, w + 2 * mg, h + 2 * mg, 1);
+  const ox = Math.round(cx - caixaP.w / 2), oy = Math.round(cy - caixaP.h / 2);
+  if (ox !== telaP.x || oy !== telaP.y || novo) { telaP = { x: ox, y: oy }; pc.style.transform = `translate(${ox}px, ${oy}px)`; }
+  p2.setTransform(1, 0, 0, 1, 0, 0); p2.clearRect(0, 0, pc.width, pc.height);
+  if (!Q.part && !ondas.length) return;
+  p2.setTransform(1, 0, 0, 1, -ox, -oy);
+  const ag = 1 + F.pensa * 2.4 + F.nivel * 3;
   const energia = Math.min(1, .35 + F.nivel * 1.4 + F.pensa * .5);
-  for (const q of PART) {
+  p2.fillStyle = "#1a1a1a";
+  for (let i = 0; i < Q.part; i++) {
+    const q = PART[i];
     q.a += dt * q.sp * ag;
     const folga = R * (q.rf - 1) * (1 + F.nivel * .6) + Math.sin(t * .7 + q.fz) * 6;
     const x = cx + Math.cos(q.a) * (w / 2 + folga), y = cy + Math.sin(q.a) * (h / 2 + folga);
-    p2.globalAlpha = q.al * energia; p2.fillStyle = "#1a1a1a";
+    p2.globalAlpha = q.al * energia;
     p2.beginPath(); p2.arc(x, y, q.tam * (1 + F.nivel), 0, 6.283); p2.fill();
   }
   // ondas: nascem nos picos da voz e nas transformações
   const pico = Math.max(level, outLevel);
-  if (pico > .42 && picoAnt <= .42 && ondas.length < 6) ondas.push({ t: 0, forte: pico * .7 });
+  if (Q.part && pico > .42 && picoAnt <= .42 && ondas.length < 6) ondas.push({ t: 0, forte: pico * .7 });
   picoAnt = pico;
   p2.strokeStyle = "#1a1a1a"; p2.lineWidth = 1;
   for (let i = ondas.length - 1; i >= 0; i--) {
@@ -366,15 +434,27 @@ function desenhaParticulas(cx, cy, w, h, rr, dt, t) {
   p2.globalAlpha = 1;
 }
 
+// só mexe no estilo de um elemento quando o valor muda de verdade (evita recalcular a página a cada quadro)
+const ultimoEstilo = new Map();
+function estilo(el, prop, valor) {
+  const k = el.id + prop;
+  if (ultimoEstilo.get(k) !== valor) { ultimoEstilo.set(k, valor); el.style[prop] = valor; }
+}
+let ultimoDesenho = 0;
+const $ponto = document.querySelector("#estado i"), $m3 = $("m3");
+const onda01 = (t, periodo) => .5 - .5 * Math.cos(t * 6.2832 / periodo);
+const $dentro = $("dentro"), $estado = $("estado"), $legenda = $("legenda"), $linha = $("linha"), $topoE = $("topoE"), $topoD = $("topoD"), $m1 = $("m1"), $m2 = $("m2");
 function quadro(now) {
-  const t = (now - t0) / 1000, R = raio(), dt = Math.min(.05, (now - ultimo) / 1000); ultimo = now;
-  // resolução adaptativa: se os quadros demoram, desenha a bolha com menos pixels (fica fluida)
-  mediaQuadro = mediaQuadro * .95 + dt * 1000 * .05;
-  if (now > ajusteEm && !document.hidden) {
-    const alvo = mediaQuadro > 24 ? DPR * .85 : (mediaQuadro < 15 ? DPR * 1.1 : DPR);
-    const novo = Math.max(.6, Math.min(DPR_MAX, alvo));
-    if (Math.abs(novo - DPR) > .04) { DPR = novo; redimensiona(); ajusteEm = now + 1500; }
-  }
+  requestAnimationFrame(quadro);
+  // parada, a bolha precisa de menos quadros; em movimento (fala, transformação, mouse) volta ao máximo do nível
+  const ativo = Math.max(level, outLevel) > .03 || Math.abs(V.morph) + Math.abs(V.hw) + Math.abs(V.hh) > .01 || kick > .03 ||
+    F.pensa > .03 || A.pensa > 0 || Math.abs(mouse.x - mouse.sx) + Math.abs(mouse.y - mouse.sy) > .01 || ondas.length > 0;
+  const fpsAlvo = ativo ? Q.fps : Q.parado, intervalo = now - ultimoDesenho;
+  if (intervalo < 1000 / fpsAlvo - 3) return;
+  ultimoDesenho = now;
+  if (ativo && intervalo > 1000 / fpsAlvo * 1.6 + 4) med.atrasos++;
+  const ini = performance.now();
+  const t = (now - t0) / 1000, R = raio(), dt = Math.min(.06, (now - ultimo) / 1000); ultimo = now;
   for (const k of ["morph", "hw", "hh", "rr"]) mola(k, dt);
   F.pensa = suave(F.pensa, A.pensa, dt, 2.5);
   F.vidro = suave(F.vidro, A.vidro, dt, 5);
@@ -383,28 +463,50 @@ function quadro(now) {
   kick *= Math.exp(-2.2 * dt);
   mouse.sx = suave(mouse.sx, mouse.x, dt, 2); mouse.sy = suave(mouse.sy, mouse.y, dt, 2);
   const cx = innerWidth / 2 + Math.sin(t * .31) * 6 + mouse.sx * 10, cy = innerHeight / 2 + Math.sin(t * .23) * 8 + mouse.sy * 7;
-  if (gl) {
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniform2f(U.uC, cx * DPR, (innerHeight - cy) * DPR); gl.uniform1f(U.uR, R * DPR); gl.uniform1f(U.uT, t); gl.uniform1f(U.uFase, fase); gl.uniform1f(U.uKick, kick);
-    gl.uniform1f(U.uLevel, F.nivel); gl.uniform1f(U.uThink, F.pensa); gl.uniform1f(U.uMorph, F.morph); gl.uniform1f(U.uVidro, F.vidro * Math.min(1, Math.max(0, F.morph)));
-    gl.uniform3f(U.uBox, F.hw, F.hh, F.rr); gl.drawArrays(gl.TRIANGLES, 0, 3);
-  }
-  // o conteúdo de dentro acompanha a forma
   const mm = Math.min(1, Math.max(0, F.morph));
-  const w = 2 * F.hw * R, h = 2 * F.hh * R, d = $("dentro");
-  d.style.left = (cx - w / 2) + "px"; d.style.top = (cy - h / 2) + "px"; d.style.width = w + "px"; d.style.height = h + "px";
-  d.style.borderRadius = Math.max(0, F.rr * R) + "px";
-  d.classList.toggle("on", modo !== "orb" && F.morph > .82);
+  if (gl) {
+    // área que a bolha pode ocupar (mesma conta do shader) + folga para o balanço
+    const mm2 = Math.min(1.2, Math.max(0, F.morph));
+    const bx = (Math.max(1, Math.max(F.hw, A.hw) * mm2 + (1 - mm2)) + .55) * R, by = (Math.max(1, Math.max(F.hh, A.hh) * mm2 + (1 - mm2)) + .55) * R;
+    if (ajustaTela(cv, caixaB, 2 * bx, 2 * by, DPR)) gl.viewport(0, 0, cv.width, cv.height);
+    const ox = Math.round(cx - caixaB.w / 2), oy = Math.round(cy - caixaB.h / 2);
+    estilo(cv, "transform", `translate(${ox}px, ${oy}px)`);
+    const k = cv.width / caixaB.w;
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(U.uC, (cx - ox) * k, (caixaB.h - (cy - oy)) * k); gl.uniform1f(U.uR, R * k); gl.uniform1f(U.uT, t); gl.uniform1f(U.uFase, fase); gl.uniform1f(U.uKick, kick);
+    gl.uniform1f(U.uLevel, F.nivel); gl.uniform1f(U.uThink, F.pensa); gl.uniform1f(U.uMorph, F.morph); gl.uniform1f(U.uVidro, F.vidro * mm);
+    gl.uniform1f(U.uPassos, Q.passos); gl.uniform3f(U.uBox, F.hw, F.hh, F.rr); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  // o conteúdo de dentro acompanha a forma (posição por transform; tamanho só quando muda)
+  const w = 2 * F.hw * R, h = 2 * F.hh * R;
+  estilo($dentro, "transform", `translate(${(cx - w / 2).toFixed(1)}px, ${(cy - h / 2).toFixed(1)}px)`);
+  estilo($dentro, "width", w.toFixed(0) + "px"); estilo($dentro, "height", h.toFixed(0) + "px");
+  estilo($dentro, "borderRadius", Math.max(0, F.rr * R).toFixed(0) + "px");
+  const dentroOn = modo !== "orb" && F.morph > .82;
+  if ($dentro.classList.contains("on") !== dentroOn) $dentro.classList.toggle("on", dentroOn);
   const ww = 2 * R * (1 - mm) + w * mm, hh = 2 * R * (1 - mm) + h * mm, rr = R * (1 - mm) + F.rr * R * mm;
   desenhaParticulas(cx, cy, ww, hh, rr, dt, t);
-  $("estado").style.top = (cy + hh / 2 + 34) + "px";
-  $("legenda").style.top = (cy + hh / 2 + 64) + "px";
+  estilo($estado, "transform", `translate(-50%, ${(cy + hh / 2 + 34).toFixed(0)}px)`);
+  estilo($legenda, "transform", `translate(-50%, ${(cy + hh / 2 + 64).toFixed(0)}px)`);
   // paralaxe suave da interface
-  $("linha").style.transform = `translate(${-mouse.sx * 8}px, calc(-50% + ${-mouse.sy * 5}px))`;
-  for (const id of ["topoE", "topoD"]) $(id).style.transform = `translate(${-mouse.sx * 4}px, ${-mouse.sy * 3}px)`;
-  document.body.style.setProperty("--nivel", F.nivel.toFixed(3));
-  $("m1").style.opacity = $("m2").style.opacity = (.75 + F.nivel * .5 + F.pensa * .2).toFixed(3);
-  requestAnimationFrame(quadro);
+  const px = (-mouse.sx).toFixed(2), py = (-mouse.sy).toFixed(2);
+  estilo($linha, "transform", `translate(${px * 8}px, calc(-50% + ${py * 5}px))`);
+  estilo($topoE, "transform", `translate(${px * 4}px, ${py * 3}px)`); estilo($topoD, "transform", `translate(${px * 4}px, ${py * 3}px)`);
+  const op = (Math.round((.75 + F.nivel * .5 + F.pensa * .2) * 20) / 20).toString();
+  estilo($m1, "opacity", op); estilo($m2, "opacity", op);
+  // manchas do fundo derivando devagar (no nível leve ficam paradas)
+  if (Q.fundo) {
+    const u1 = onda01(t, 76), u2 = onda01(t, 88), u3 = 1 - onda01(t, 104), vw = innerWidth / 100, vh = innerHeight / 100;
+    estilo($m1, "transform", `translate(${(18 * vw * u1).toFixed(0)}px, ${(-22 * vh * u1).toFixed(0)}px) scale(${(1 + .15 * u1).toFixed(3)})`);
+    estilo($m2, "transform", `translate(${(-16 * vw * u2).toFixed(0)}px, ${(30 * vh * u2).toFixed(0)}px) scale(${(1 - .1 * u2).toFixed(3)})`);
+    estilo($m3, "transform", `translate(${(18 * vw * u3).toFixed(0)}px, ${(-22 * vh * u3).toFixed(0)}px) scale(${(1 + .15 * u3).toFixed(3)})`);
+  }
+  // ponto do estado: pulsa ouvindo (devagar) e pensando (rápido)
+  if (state === "listening" || state === "thinking") {
+    const u = onda01(t, state === "thinking" ? .35 : 1.2);
+    estilo($ponto, "transform", `scale(${(1 + .9 * u).toFixed(2)})`); estilo($ponto, "opacity", (1 - .65 * u).toFixed(2));
+  } else { estilo($ponto, "transform", "none"); estilo($ponto, "opacity", ""); }
+  med.quadros++; med.trabalho += performance.now() - ini;
 }
 requestAnimationFrame(quadro);
 
@@ -527,7 +629,7 @@ function troca(caixa, novo) {
 }
 function legenda(html) {
   const l = $("legenda");
-  if (!html) { l.classList.remove("on"); return; }
+  if (!html) { l.classList.remove("on"); clearTimeout(l._limpa); l._limpa = setTimeout(() => { if (!l.classList.contains("on")) l.innerHTML = ""; }, 600); return; }
   if (!l.classList.contains("on")) { l.innerHTML = ""; l.classList.add("on"); }
   return troca(l, html);
 }
@@ -605,6 +707,8 @@ function som(tipo) {
 function mostraSons() { $("sons").textContent = "Sons: " + (sons ? "ligados" : "desligados"); }
 $("sons").onclick = () => { sons = !sons; localStorage.setItem("hud-sons", sons ? "on" : "off"); mostraSons(); som("pronto"); };
 mostraSons();
+$("qualidade").onclick = () => { autoQ = !autoQ; localStorage.setItem("hud-qualidade-auto", autoQ ? "on" : "off"); mostraQualidade(); };
+aplicaNivel(nivelQ);
 
 // =================== cartões de vidro ===================
 const ROTULO = { lista: "Lista", clima: "Clima", codigo: "Terminal", texto: "Nota", imagem: "Informação", noticias: "Notícias" };
@@ -714,7 +818,7 @@ async function avisos() {
     }
   } catch (e) {}
 }
-setInterval(avisos, 1000);
+setInterval(avisos, 1500);
 
 // =================== estado ===================
 let state = "idle";
@@ -771,7 +875,7 @@ function mostraOuvido() { $("ouvido").textContent = "Audição: " + (ouvido === 
 function ouvirEdge(maxMs) {
   return new Promise(async (resolve, reject) => {
     try { await openMic(); } catch (e) { return reject(new Error("Microfone bloqueado. Permita o microfone para esta página.")); }
-    const rec = new SR(); rec.lang = "pt-BR"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    const rec = new SR(); rec.lang = "pt-BR"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 4;
     let final = "", acabou = false, ouviu = false;
     const buf = new Float32Array(analyser.fftSize);
     estado("listening", "Ouvindo");
@@ -785,7 +889,10 @@ function ouvirEdge(maxMs) {
     rec.onresult = (e) => {
       ouviu = true; let parcial = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) final += e.results[i][0].transcript; else parcial += e.results[i][0].transcript;
+        // microfone fraco: entre as alternativas que o Edge ouviu, prefere a que tem o nome "Jarvis"
+        const alts = [...e.results[i]].map(a => a.transcript);
+        const melhor = alts.find(a => chamouJarvis(a)) || alts[0];
+        if (e.results[i].isFinal) final += melhor; else parcial += melhor;
       }
       const t = (final + parcial).trim();
       $("voce").textContent = "› " + t;
@@ -991,7 +1098,10 @@ async function pensar(texto) {
 }
 
 // =================== ciclo de conversa ===================
-function chamouJarvis(t) { return /\b(jarvis|jarves|jarvi|djarvis|jervis)\b/i.test(t); }
+// nomes que o reconhecimento costuma ouvir no lugar de "Jarvis" (principalmente com microfone simples)
+const JARVIS = /\b(jarvis|jarves|jarvi|djarvis|jervis|j[aá]rvis|jarbas|jarvas|jarvez|jarviz|garvis|jarbis|jar vis)\b/i;
+function chamouJarvis(t) { return JARVIS.test(t); }
+const corrigeNome = (t) => t.replace(JARVIS, "Jarvis");
 async function ciclo() {
   while (running) {
     if (!micOn || confirmando) { await new Promise(r => setTimeout(r, 300)); continue; }
@@ -1001,7 +1111,7 @@ async function ciclo() {
       if (!t || t.replace(/[^\p{L}]/gu, "").length < 2) { estado("idle", "Em espera"); continue; }
       if ($("wake").checked && !chamouJarvis(t) && performance.now() > followUpUntil) { estado("idle", "Em espera"); continue; }
       if (/(até logo|desligar|encerrar)/i.test(t) && chamouJarvis(t) && !/\b(computador|pc|m[áa]quina)\b/i.test(t)) { await falar(`Até logo, ${NOME}.`); alternaMic(false); continue; }
-      await pensar(t);
+      await pensar(corrigeNome(t));
     } catch (e) { legenda(esc(e.message)); await new Promise(r => setTimeout(r, 2500)); legenda(""); }
   }
 }
