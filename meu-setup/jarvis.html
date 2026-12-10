@@ -113,7 +113,7 @@ function draw(now) {
   const t = (now - t0) / 1000, W = cv.width, c = W / 2;
   g.clearRect(0, 0, W, W);
   const amp = state === "speaking" ? outLevel : state === "listening" ? level : 0;
-  const base = state === "thinking" ? 0.5 + 0.15 * Math.sin(t * 6) : 0.35 + amp * 1.8;
+  const base = state === "thinking" ? 0.5 + 0.15 * Math.sin(t * 6) : 0.6 + amp * 1.6;
   const R = W * 0.22 * (1 + Math.min(amp, .6) * .35);
   // halo
   const halo = g.createRadialGradient(c, c, R * .2, c, c, R * 2.1);
