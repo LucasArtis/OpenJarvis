@@ -22,8 +22,10 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import uuid
+import warnings
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -42,6 +44,15 @@ if not OLLAMA.startswith("http"):
     OLLAMA = "http://" + OLLAMA
 UA = {"User-Agent": "JarvisHUD/1.0 (assistente pessoal local)"}
 
+# avisos técnicos de bibliotecas (torch, CTranslate2, Hugging Face) não interessam ao usuário
+warnings.filterwarnings("ignore")
+os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
+os.environ.setdefault("HF_HUB_VERBOSITY", "error")
+import logging  # noqa: E402
+
+for _nome in ("openjarvis.speech.faster_whisper", "huggingface_hub", "faster_whisper"):
+    logging.getLogger(_nome).setLevel(logging.ERROR)
+
 app = FastAPI(title="Jarvis HUD")
 ESTADO: dict[str, Any] = {"model": "", "nome": "senhor", "pendentes": {}}
 
@@ -50,6 +61,9 @@ ESTADO: dict[str, Any] = {"model": "", "nome": "senhor", "pendentes": {}}
 _stt = None
 _tts = None
 _tts_pref: tuple[str, str, float] = ("kokoro", "", 1.0)
+# um carregamento por vez: sem a trava, pedidos simultâneos carregavam o Whisper várias vezes
+_trava_stt = threading.Lock()
+_trava_tts = threading.Lock()
 
 
 def _config():
@@ -61,20 +75,33 @@ def _config():
 def stt():
     global _stt
     if _stt is None:
-        from openjarvis.speech._discovery import get_speech_backend
+        with _trava_stt:
+            if _stt is None:
+                from openjarvis.speech._discovery import get_speech_backend
 
-        _stt = get_speech_backend(_config())
+                _stt = get_speech_backend(_config())
     return _stt
 
 
 def tts():
     global _tts, _tts_pref
     if _tts is None:
-        from openjarvis.speech._tts_discovery import get_tts_backend, voice_preferences
+        with _trava_tts:
+            if _tts is None:
+                from openjarvis.speech._tts_discovery import get_tts_backend, voice_preferences
 
-        _tts_pref = voice_preferences(_config())
-        _tts = get_tts_backend(_tts_pref[0])
+                _tts_pref = voice_preferences(_config())
+                _tts = get_tts_backend(_tts_pref[0])
     return _tts
+
+
+def _pre_carregar() -> None:
+    """Carrega voz e audição em segundo plano assim que o servidor liga."""
+    for fn in (stt, tts):
+        try:
+            fn()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 @app.post("/api/transcribe")
@@ -539,8 +566,9 @@ async def api_health():
             modelos = [m["name"] for m in (await c.get(f"{OLLAMA}/api/tags")).json().get("models", [])]
     except Exception:  # noqa: BLE001
         pass
+    # responde na hora: não dispara carregamento (o pré-carregamento cuida disso)
     return {"model": ESTADO["model"], "modelos": modelos, "ollama": bool(modelos),
-            "stt": (await asyncio.to_thread(stt)) is not None, "tts": (await asyncio.to_thread(tts)) is not None}
+            "stt": _stt is not None, "tts": _tts is not None}
 
 
 @app.get("/")
@@ -562,6 +590,7 @@ def main() -> None:
     if nomes and a.model not in nomes:
         print(f"[aviso] Modelo {a.model} não encontrado; usando {ESTADO['model']}. Rode: ollama pull {a.model}")
     print(f"\n  J.A.R.V.I.S. HUD em http://127.0.0.1:{a.port}  (modelo: {ESTADO['model']})\n")
+    threading.Thread(target=_pre_carregar, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
 
