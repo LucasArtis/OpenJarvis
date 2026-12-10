@@ -1,4 +1,4 @@
-# Instala o OpenJarvis com voz em português (PT-BR) no Windows
+﻿# Instala o OpenJarvis com voz em português (PT-BR) no Windows
 # e prepara o acesso pelo celular via Tailscale.
 # Uso (PowerShell):  powershell -ExecutionPolicy Bypass -File .\instalar-windows.ps1
 $ErrorActionPreference = 'Stop'

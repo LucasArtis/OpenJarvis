@@ -1,4 +1,4 @@
-# Liga o OpenJarvis e libera o acesso pelo celular via Tailscale (HTTPS).
+﻿# Liga o OpenJarvis e libera o acesso pelo celular via Tailscale (HTTPS).
 # Uso:  powershell -ExecutionPolicy Bypass -File .\jarvis-celular.ps1
 # Deixe a janela aberta; Ctrl+C para parar.
 $ErrorActionPreference = 'Stop'
