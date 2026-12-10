@@ -133,6 +133,7 @@
   <input id="texto" placeholder="Escreva um comando, ou diga “Jarvis, …”" autocomplete="off">
   <label><input type="checkbox" id="wake" checked> Só com “Jarvis”</label>
   <button id="ouvido" title="Quem transcreve sua voz">Audição: —</button>
+  <button id="voz" title="Quem fala">Voz: —</button>
   <button id="mic">Microfone: ativo</button>
 </div>
 
@@ -211,7 +212,8 @@ void main(){
 }`;
 const cv = $("bolha");
 const gl = cv.getContext("webgl", { premultipliedAlpha: true, antialias: false, alpha: true });
-let U = {}, DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+let U = {}, DPR_MAX = Math.min(window.devicePixelRatio || 1, 1.5), DPR = DPR_MAX;
+let mediaQuadro = 16, ajusteEm = 0;
 function compila(tipo, src) { const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
 if (gl) {
@@ -241,6 +243,13 @@ const raio = () => Math.min(innerHeight * .31, innerWidth * .2);
 const t0 = performance.now();
 function quadro(now) {
   const t = (now - t0) / 1000, R = raio(), dt = Math.min(.05, (now - ultimo) / 1000); ultimo = now;
+  // resolução adaptativa: se os quadros demoram, desenha a bolha com menos pixels (fica fluida)
+  mediaQuadro = mediaQuadro * .95 + dt * 1000 * .05;
+  if (now > ajusteEm && !document.hidden) {
+    const alvo = mediaQuadro > 24 ? DPR * .85 : (mediaQuadro < 15 ? DPR * 1.1 : DPR);
+    const novo = Math.max(.6, Math.min(DPR_MAX, alvo));
+    if (Math.abs(novo - DPR) > .04) { DPR = novo; redimensiona(); ajusteEm = now + 1500; }
+  }
   for (const k of ["morph", "hw", "hh", "rr"]) mola(k, dt);
   F.pensa = suave(F.pensa, A.pensa, dt, 2.5);
   F.nivel = suave(F.nivel, Math.max(level, outLevel), dt, 14); outLevel *= Math.exp(-6 * dt);
@@ -476,7 +485,21 @@ async function transcrever(blob) {
 }
 
 // =================== fala ===================
+// voz: "edge" = vozes neurais da Microsoft no navegador (falam na hora); "local" = Kokoro no PC
+let vozEdge = null;
+let voz = localStorage.getItem("hud-voz") || "edge";
+function escolheVozEdge() {
+  const vs = speechSynthesis.getVoices().filter(v => /^pt(-|_)BR/i.test(v.lang));
+  vozEdge = vs.find(v => /Antonio/i.test(v.name) && /Natural/i.test(v.name))
+         || vs.find(v => /Natural/i.test(v.name) && !/Francisca|Thalita|Brenda|Elza|Giovanna|Leila|Leticia|Manuela|Yara/i.test(v.name))
+         || vs.find(v => /Natural/i.test(v.name)) || vs.find(v => /Daniel|Antonio|Donato|Fabio|Humberto|Julio|Nicolau|Valerio/i.test(v.name)) || null;
+  mostraVoz();
+}
+function mostraVoz() { const b = $("voz"); if (b) b.textContent = "Voz: " + (voz === "edge" && vozEdge ? vozEdge.name.replace(/^Microsoft\s+/, "").replace(/\s*-.*$/, "").replace(" Online", "") : "local"); }
+if ("speechSynthesis" in window) { escolheVozEdge(); speechSynthesis.onvoiceschanged = escolheVozEdge; }
+
 async function sintetiza(texto) {
+  if (voz === "edge" && vozEdge) return { nativo: texto };
   try {
     const r = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: texto }) });
     if (!r.ok) return { nativo: texto };
@@ -485,8 +508,19 @@ async function sintetiza(texto) {
 }
 function toca(item) {
   return new Promise(resolve => {
-    if (item.nativo !== undefined) { const u = new SpeechSynthesisUtterance(item.nativo); u.lang = "pt-BR";
-      u.onend = u.onerror = resolve; playing = { stop: () => speechSynthesis.cancel() }; speechSynthesis.speak(u); return; }
+    if (item.nativo !== undefined) {
+      const u = new SpeechSynthesisUtterance(item.nativo); u.lang = "pt-BR";
+      if (vozEdge) { u.voice = vozEdge; u.rate = 1.08; u.pitch = .92; }
+      let vivo = true;
+      // a voz do navegador não expõe o áudio: a bolha pulsa com um ritmo de fala sintético
+      const pulso = () => { if (!vivo) return; const t = performance.now() / 1000;
+        outLevel = Math.max(outLevel, .22 + .16 * Math.abs(Math.sin(t * 9.3) * Math.sin(t * 3.1 + 1))); requestAnimationFrame(pulso); };
+      u.onboundary = () => { outLevel = Math.max(outLevel, .55); };
+      u.onstart = pulso;
+      u.onend = u.onerror = () => { vivo = false; playing = null; resolve(); };
+      playing = { stop: () => { vivo = false; speechSynthesis.cancel(); } };
+      speechSynthesis.speak(u); return;
+    }
     const src = ctx.createBufferSource(); src.buffer = item.buf;
     const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an); an.connect(ctx.destination);
     const d = new Float32Array(an.fftSize);
@@ -566,11 +600,16 @@ async function pensar(texto) {
   let resposta = "", pedaco = "", fluiu = false;
   interrompido = false;
   // manda para a voz cada frase completa que já chegou (a primeira sai antes do fim da resposta)
+  let primeira = true;
   const soltaFrases = (final) => {
+    if (primeira) {   // a primeira fala sai já na primeira pausa (vírgula), para começar o quanto antes
+      const m = pedaco.match(/^([\s\S]{10,}?[,;:.!?…])(\s+)/);
+      if (m) { primeira = false; enfileira(m[1].trim()); pedaco = pedaco.slice(m[0].length); chegouMais(); }
+    }
     for (;;) {
       const m = pedaco.match(/^([\s\S]{25,}?[.!?…])(\s+)/);
       if (!m) break;
-      enfileira(m[1].trim()); pedaco = pedaco.slice(m[0].length); chegouMais();
+      primeira = false; enfileira(m[1].trim()); pedaco = pedaco.slice(m[0].length); chegouMais();
     }
     if (final && pedaco.trim()) { enfileira(pedaco.trim()); pedaco = ""; chegouMais(); }
   };
@@ -630,7 +669,11 @@ async function iniciar() {
 document.addEventListener("click", (e) => { if (!running && !e.target.closest("#rodape, #modal")) iniciar(); });
 $("bolha").addEventListener("click", () => { if (running && (state === "speaking" || state === "thinking")) { interrompido = true; abortCtl?.abort(); playing?.stop(); } });
 $("mic").onclick = () => alternaMic(!micOn);
-mostraOuvido();
+mostraOuvido(); mostraVoz();
+$("voz").onclick = () => {
+  if (!vozEdge) { legenda(esc("Nenhuma voz neural em português neste navegador; usando a voz local.")); setTimeout(() => legenda(""), 3000); voz = "local"; return mostraVoz(); }
+  voz = voz === "edge" ? "local" : "edge"; localStorage.setItem("hud-voz", voz); mostraVoz();
+};
 $("ouvido").onclick = () => {
   if (!SR) { legenda(esc("Este navegador não tem reconhecimento de voz próprio; use o Edge.")); setTimeout(() => legenda(""), 3000); return; }
   ouvido = ouvido === "edge" ? "local" : "edge"; localStorage.setItem("hud-ouvido", ouvido); mostraOuvido();

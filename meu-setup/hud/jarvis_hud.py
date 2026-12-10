@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import platform
@@ -500,20 +501,29 @@ PEDE_ACAO = re.compile(
 
 # --------------------------------------------------------------- cérebro na nuvem
 # Opcional. Só é usado se houver chave no ambiente (nunca salva em arquivo):
-#   GROQ_API_KEY   -> Groq (grátis com limite diário, muito rápido)
+#   GROQ_API_KEY     -> Groq (grátis com limite diário, muito rápido)
+#   CEREBRAS_API_KEY -> Cerebras (grátis com limite diário, muito rápido)
+#   GEMINI_API_KEY   -> Google Gemini (grátis com limite, ótimo em português)
 #   OPENAI_API_KEY + JARVIS_CEREBRO=openai -> OpenAI (pago por uso)
 NUVENS = {
     "groq": ("Groq", "https://api.groq.com/openai/v1", "GROQ_API_KEY",
              ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b", "llama-3.1-8b-instant"]),
+    "cerebras": ("Cerebras", "https://api.cerebras.ai/v1", "CEREBRAS_API_KEY",
+                 ["llama-3.3-70b", "gpt-oss-120b", "qwen-3-32b", "llama3.1-8b"]),
+    "gemini": ("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY",
+               ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]),
     "openai": ("OpenAI", "https://api.openai.com/v1", "OPENAI_API_KEY", ["gpt-4.1-mini", "gpt-4o-mini", "gpt-4.1"]),
 }
+# se nenhum preferido existir, escolhe um modelo rápido da lista do provedor
+_HEURISTICA = re.compile(r"(flash|70b|gpt-oss|instant|mini|32b)", re.I)
+_EVITAR = re.compile(r"(image|tts|audio|vision|embed|guard|lite|preview-0|whisper|search|transcri)", re.I)
 
 
 def escolher_nuvem(pedido: str) -> dict | None:
     """Devolve {nome, base, chave, modelo} ou None (fica local)."""
     if pedido == "local":
         return None
-    candidatos = [pedido] if pedido in NUVENS else (["groq"] if pedido == "auto" else [])
+    candidatos = [pedido] if pedido in NUVENS else (["groq", "cerebras", "gemini"] if pedido == "auto" else [])
     for prov in candidatos:
         nome, base, var, preferidos = NUVENS[prov]
         chave = os.environ.get(var, "").strip()
@@ -524,16 +534,52 @@ def escolher_nuvem(pedido: str) -> dict | None:
         try:
             r = httpx.get(f"{base}/models", headers={"Authorization": f"Bearer {chave}"}, timeout=15)
             r.raise_for_status()
-            disponiveis = [m["id"] for m in r.json().get("data", [])]
+            disponiveis = [m["id"].removeprefix("models/") for m in r.json().get("data", [])]
         except Exception as exc:  # noqa: BLE001
             print(f"  [aviso] Não consegui acessar a {nome} ({exc}); usando o cérebro local.")
             continue
-        modelo = os.environ.get("JARVIS_MODELO_NUVEM") or next((m for m in preferidos if m in disponiveis), None)
+        modelo = (os.environ.get("JARVIS_MODELO_NUVEM") or next((m for m in preferidos if m in disponiveis), None)
+                  or next((m for m in disponiveis if _HEURISTICA.search(m) and not _EVITAR.search(m)), None))
         if not modelo:
             print(f"  [aviso] Nenhum modelo conhecido disponível na {nome}; usando o cérebro local.")
             continue
         return {"nome": nome, "base": base, "chave": chave, "modelo": modelo}
     return None
+
+
+# conexão reaproveitada (evita refazer o "aperto de mão" TLS com a nuvem a cada pergunta)
+_CLIENTE: httpx.AsyncClient | None = None
+
+
+def _cliente_http() -> httpx.AsyncClient:
+    global _CLIENTE
+    if _CLIENTE is None:
+        _CLIENTE = httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10),
+                                     limits=httpx.Limits(max_keepalive_connections=4, keepalive_expiry=120))
+    return _CLIENTE
+
+
+@contextlib.asynccontextmanager
+async def _cliente():
+    yield _cliente_http()
+
+
+async def _mantem_conexao_quente() -> None:
+    """Na nuvem: toca o servidor a cada 45 s para a conexão continuar aberta e pronta."""
+    while True:
+        nv = ESTADO.get("nuvem")
+        if nv:
+            try:
+                await _cliente_http().get(f"{nv['base']}/models", headers={"Authorization": f"Bearer {nv['chave']}"},
+                                          timeout=10)
+            except Exception:  # noqa: BLE001
+                pass
+        await asyncio.sleep(45)
+
+
+@app.on_event("startup")
+async def _ao_ligar() -> None:
+    asyncio.get_running_loop().create_task(_mantem_conexao_quente())
 
 
 async def rodada_ollama(c, modelo: str, msgs: list, ferramentas: list | None):
@@ -557,7 +603,7 @@ async def rodada_ollama(c, modelo: str, msgs: list, ferramentas: list | None):
 
 
 async def rodada_nuvem(c, nuvem: dict, msgs: list, ferramentas: list | None):
-    corpo = {"model": nuvem["modelo"], "messages": msgs, "stream": True, "temperature": 0.4, "max_tokens": 500}
+    corpo = {"model": nuvem["modelo"], "messages": msgs, "stream": True, "temperature": 0.4, "max_tokens": 320}
     if ferramentas:
         corpo["tools"] = ferramentas
         corpo["tool_choice"] = "auto"
@@ -664,7 +710,7 @@ async def api_chat(request: Request):
         sistema = prompt_sistema() if com_ferramentas else prompt_curto()
         msgs = [{"role": "system", "content": sistema}, *historico[:-1],
                 {"role": "system", "content": momento()}, *historico[-1:]]
-        async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10)) as c:
+        async with _cliente() as c:
             usou_ferramenta = cobrou = False
             ultimo = next((m.get("content", "") for m in reversed(historico) if m.get("role") == "user"), "")
             pede_acao = bool(PEDE_ACAO.search(ultimo))
@@ -794,8 +840,8 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--model", default=os.environ.get("JARVIS_MODEL", "qwen3.5:4b"))
     ap.add_argument("--cerebro", default=os.environ.get("JARVIS_CEREBRO", "auto"),
-                    choices=["auto", "local", "groq", "openai"],
-                    help="auto = Groq se GROQ_API_KEY existir, senão local")
+                    choices=["auto", "local", "groq", "cerebras", "gemini", "openai"],
+                    help="auto = a 1ª nuvem com chave (Groq, Cerebras, Gemini), senão local")
     a = ap.parse_args()
     ESTADO["nuvem"] = escolher_nuvem(a.cerebro)
     try:

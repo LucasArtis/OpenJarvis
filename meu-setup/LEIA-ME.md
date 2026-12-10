@@ -33,6 +33,9 @@ Sem placa de vídeo, o cérebro local é lento. Com a **Groq** (grátis, com lim
    `[Environment]::SetEnvironmentVariable('GROQ_API_KEY', 'COLE_A_CHAVE_AQUI', 'User')`
 3. Feche e abra o PowerShell de novo e rode o `jarvis-hud.ps1`. Deve aparecer "cérebro na nuvem: Groq".
 Para voltar ao local: `[Environment]::SetEnvironmentVariable('GROQ_API_KEY', $null, 'User')`.
+Alternativas grátis (mesmo passo a passo, troque o nome da variável):
+- **Cerebras** — cloud.cerebras.ai → API Keys → variável `CEREBRAS_API_KEY`
+- **Google Gemini** — aistudio.google.com → Get API key → variável `GEMINI_API_KEY`
 Suas perguntas vão para a Groq; arquivos e comandos continuam rodando só no seu PC, com sua autorização.
 
 **Audição:** por padrão usa o reconhecimento do Edge (rápido, bom em português; o áudio vai para a Microsoft).

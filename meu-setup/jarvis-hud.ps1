@@ -9,7 +9,7 @@ $Hud = Join-Path $PSScriptRoot "hud\jarvis_hud.py"
 $Url = "http://127.0.0.1:8765"
 
 $tem = (ollama list 2>$null | Where-Object { ($_ -split '\s+')[0] -eq $Modelo })
-if ($env:GROQ_API_KEY) { $tem = $true; Write-Host "Usando o cérebro na nuvem (Groq)." -ForegroundColor Cyan }
+if ($env:GROQ_API_KEY -or $env:CEREBRAS_API_KEY -or $env:GEMINI_API_KEY) { $tem = $true; Write-Host "Usando o cérebro na nuvem." -ForegroundColor Cyan }
 if (-not $tem) { Write-Host "Baixando o cérebro $Modelo (só na primeira vez)..."; ollama pull $Modelo }
 
 $env:PYTHONIOENCODING = "utf-8"
