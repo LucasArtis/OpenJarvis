@@ -42,6 +42,8 @@ rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)
       O instalador oficial travou em "Running OllamaSetup.exe /S" (Start-Process -Wait espera o app do
       Ollama, que não fecha); destravou com "Quit Ollama" no ícone da bandeja. O script agora instala o
       Ollama via winget antes. A compilação do openjarvis-rust levou ~15 min no notebook.
+      Instalação no Windows CONCLUÍDA (voz PT-BR, modo Jarvis, Node 26). O winget do Tailscale falhou
+      (id com maiúsculas errado, corrigido para Tailscale.Tailscale).
 - [ ] Tailscale nos computadores, mesma conta.
 - [ ] Rodar `jarvis-celular`, abrir `https://<pc>.ts.net/jarvis.html` no Safari → Adicionar à Tela de Início.
 - [ ] Ideias futuras: modelo maior (`qwen3.5:9b`) se o computador aguentar; conectar e-mail/agenda;

@@ -85,7 +85,7 @@ if (Get-Command npm -ErrorAction SilentlyContinue) {
 # 6. Tailscale (para abrir o Jarvis no celular com HTTPS e microfone)
 Passo "Verificando o Tailscale"
 if (-not (Get-Command tailscale -ErrorAction SilentlyContinue)) {
-    winget install -e --id tailscale.tailscale --accept-source-agreements --accept-package-agreements
+    winget install -e --id Tailscale.Tailscale --accept-source-agreements --accept-package-agreements
     Atualizar-Path
 }
 Aviso "Abra o Tailscale (ícone perto do relógio) e faça login, se ainda não fez."
