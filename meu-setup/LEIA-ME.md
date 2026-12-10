@@ -28,6 +28,8 @@ Precisa de ~16 GB de RAM para o qwen3.5:9b (use `-Modelo qwen3.5:4b` se ficar le
 
 ### Deixar o Jarvis rápido (cérebro na nuvem, opcional)
 Sem placa de vídeo, o cérebro local é lento. Com a **Groq** (grátis, com limite diário) ele responde em ~1 s:
+Jeito fácil: `powershell -ExecutionPolicy Bypass -File .\configurar-nuvem.ps1` e cole a chave quando pedir
+(reconhece Groq, Cerebras ou Gemini, testa a chave, salva e já abre o Jarvis). Ou, manualmente:
 1. Entre em **console.groq.com**, faça login e vá em **API Keys → Create API Key**. Copie a chave.
 2. No PowerShell (a chave fica só no seu PC; **nunca cole a chave em chats**):
    `[Environment]::SetEnvironmentVariable('GROQ_API_KEY', 'COLE_A_CHAVE_AQUI', 'User')`
