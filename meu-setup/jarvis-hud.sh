@@ -7,7 +7,7 @@ PY="$OJ_HOME/src/.venv/bin/python"
 DIR="$(cd "$(dirname "$0")" && pwd)"
 MODELO="${1:-qwen3.5:9b}"
 URL="http://127.0.0.1:8765"
-(ollama list 2>/dev/null | grep -q "^${MODELO%%:*}" ) || ollama pull "$MODELO" || true
+(ollama list 2>/dev/null | awk '{print $1}' | grep -qx "$MODELO") || ollama pull "$MODELO" || true
 "$PY" "$DIR/hud/jarvis_hud.py" --model "$MODELO" &
 PID=$!
 trap 'kill $PID 2>/dev/null' EXIT INT TERM

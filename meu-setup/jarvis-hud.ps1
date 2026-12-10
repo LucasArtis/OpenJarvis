@@ -8,7 +8,7 @@ if (-not (Test-Path $Py)) { throw "OpenJarvis não encontrado. Rode antes o inst
 $Hud = Join-Path $PSScriptRoot "hud\jarvis_hud.py"
 $Url = "http://127.0.0.1:8765"
 
-$tem = (ollama list 2>$null | Select-String -SimpleMatch ($Modelo.Split(":")[0]))
+$tem = (ollama list 2>$null | Where-Object { ($_ -split '\s+')[0] -eq $Modelo })
 if (-not $tem) { Write-Host "Baixando o cérebro $Modelo (só na primeira vez)..."; ollama pull $Modelo }
 
 $env:PYTHONIOENCODING = "utf-8"
