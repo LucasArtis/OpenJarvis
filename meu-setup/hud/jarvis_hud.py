@@ -48,6 +48,7 @@ UA = {"User-Agent": "JarvisHUD/1.0 (assistente pessoal local)"}
 warnings.filterwarnings("ignore")
 os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
 os.environ.setdefault("HF_HUB_VERBOSITY", "error")
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 import logging  # noqa: E402
 
 for _nome in ("openjarvis.speech.faster_whisper", "huggingface_hub", "faster_whisper"):
