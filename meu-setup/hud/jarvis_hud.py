@@ -98,6 +98,7 @@ def tts():
 
 
 MANTER_CARREGADO = "60m"   # o Ollama mantém o modelo na memória entre perguntas
+OPCOES = {"temperature": 0.4, "num_ctx": 4096, "num_predict": 220}
 
 
 def _aquecer_cerebro() -> None:
@@ -105,12 +106,21 @@ def _aquecer_cerebro() -> None:
     if not ESTADO.get("model"):
         return
     try:
+        # libera a memória de outros modelos que ficaram carregados (ex.: um 9b de antes)
+        for m in httpx.get(f"{OLLAMA}/api/ps", timeout=10).json().get("models", []):
+            if m.get("name") != ESTADO["model"]:
+                httpx.post(f"{OLLAMA}/api/generate", timeout=60, json={"model": m["name"], "keep_alive": 0})
+                print(f"  (liberei da memória o modelo {m['name']})", flush=True)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         httpx.post(f"{OLLAMA}/api/chat", timeout=600, json={
             "model": ESTADO["model"], "stream": False, "think": False, "keep_alive": MANTER_CARREGADO,
             "messages": [{"role": "system", "content": prompt_sistema()}, {"role": "user", "content": "oi"}],
-            "tools": esquema_ferramentas(), "options": {"num_predict": 1}})
-    except Exception:  # noqa: BLE001
-        pass
+            "tools": esquema_ferramentas(), "options": {**OPCOES, "num_predict": 1}})
+        print("  Cérebro carregado. Pode falar com o Jarvis!", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        print(f"  [aviso] Não consegui carregar o cérebro no Ollama: {exc}", flush=True)
 
 
 def _pre_carregar() -> None:
@@ -130,9 +140,38 @@ async def api_transcribe(file: UploadFile = File(...), language: str = Form("pt"
         return JSONResponse({"erro": "Reconhecimento de voz indisponível"}, status_code=501)
     dados = await file.read()
     ext = (file.filename or "fala.webm").rsplit(".", 1)[-1]
-    kwargs = {"hotwords": "Jarvis"} if getattr(backend, "supports_hotwords", False) else {}
-    res = await asyncio.to_thread(backend.transcribe, dados, format=ext, language=language or None, **kwargs)
-    return {"text": (res.text or "").strip()}
+    texto = await asyncio.to_thread(_transcreve_rapido, backend, dados, ext, language or None)
+    if texto is None:  # caminho padrão do OpenJarvis, se o rápido não estiver disponível
+        kwargs = {"hotwords": "Jarvis"} if getattr(backend, "supports_hotwords", False) else {}
+        res = await asyncio.to_thread(backend.transcribe, dados, format=ext, language=language or None, **kwargs)
+        texto = res.text or ""
+    return {"text": texto.strip()}
+
+
+def _transcreve_rapido(backend, dados: bytes, ext: str, idioma: str | None) -> str | None:
+    """Whisper com busca simples (beam 1) e corte de silêncio: bem mais rápido na CPU."""
+    garante = getattr(backend, "_ensure_model", None)
+    if garante is None:
+        return None
+    import tempfile
+
+    try:
+        modelo = garante()
+        tmp = tempfile.NamedTemporaryFile(suffix="." + ext, delete=False)
+        with tmp:
+            tmp.write(dados)
+        try:
+            segs, _info = modelo.transcribe(
+                tmp.name, language=idioma, beam_size=1, best_of=1, vad_filter=True,
+                condition_on_previous_text=False, initial_prompt="Jarvis, assistente pessoal.")
+            return "".join(s.text for s in segs)
+        finally:
+            try:
+                os.unlink(tmp.name)
+            except OSError:
+                pass
+    except Exception:  # noqa: BLE001
+        return None
 
 
 @app.post("/api/speak")
@@ -459,6 +498,20 @@ PEDE_ACAO = re.compile(
     r"list[ae]|leia|ler|comando|toque|tocar)\b", re.I)
 
 
+PRECISA_FERRAMENTA = re.compile(
+    r"\b(abr\w*|execut\w*|rod[ae]r?|cri[ae]r?|escrev\w*|salv\w*|pesquis\w*|procur\w*|busc\w*|mostr\w*|exib\w*|"
+    r"veja|ver|imagem|imagens|foto\w*|clima|tempo|temperatura|chuv\w*|previs\w*|not[ií]cia\w*|atual\w*|"
+    r"computador|sistema|cpu|mem[oó]ria|disco|bateria|processo\w*|internet|rede|arquivo\w*|pasta\w*|comando\w*|"
+    r"terminal|list\w*|leia|ler|site\w*|youtube|google|spotify|whatsapp|navegador|programa\w*|aplicativo\w*|"
+    r"app|toc\w*|m[uú]sica\w*|downloads?|documentos|desktop|[aá]rea de trabalho)\b", re.I)
+
+
+def prompt_curto() -> str:
+    return (f"Você é o J.A.R.V.I.S., inteligência artificial pessoal do usuário: mordomo britânico refinado, leal, "
+            f"calmo, com humor seco e sutil. Trate o usuário por \"{ESTADO['nome']}\". Responda SEMPRE em português "
+            f"do Brasil, em no máximo 2 ou 3 frases curtas, faladas: sem markdown, listas ou emojis.")
+
+
 def momento() -> str:
     return "(contexto: agora são " + time.strftime("%H:%M de %A, %d/%m/%Y") + ")"
 
@@ -506,7 +559,12 @@ async def api_chat(request: Request):
 
     async def gerar():
         # instruções fixas primeiro (o Ollama reaproveita o que já leu); a hora vai no fim
-        msgs = [{"role": "system", "content": prompt_sistema()}, *historico[:-1],
+        ultimas = " ".join(m.get("content", "") for m in historico[-3:] if m.get("role") == "user")
+        com_ferramentas = bool(PRECISA_FERRAMENTA.search(ultimas))
+        # rota rápida: conversa comum vai sem as ferramentas (bem menos texto para o modelo ler)
+        extra = {"tools": esquema_ferramentas()} if com_ferramentas else {}
+        sistema = prompt_sistema() if com_ferramentas else prompt_curto()
+        msgs = [{"role": "system", "content": sistema}, *historico[:-1],
                 {"role": "system", "content": momento()}, *historico[-1:]]
         async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10)) as c:
             usou_ferramenta = cobrou = False
@@ -521,8 +579,8 @@ async def api_chat(request: Request):
                 conteudo, chamadas, fluiu = "", [], False
                 try:
                     async with c.stream("POST", f"{OLLAMA}/api/chat", json={
-                            "model": modelo, "messages": msgs, "tools": esquema_ferramentas(), "stream": True,
-                            "think": False, "keep_alive": MANTER_CARREGADO, "options": {"temperature": 0.4}}) as r:
+                            "model": modelo, "messages": msgs, "stream": True,
+                            "think": False, "keep_alive": MANTER_CARREGADO, "options": OPCOES, **extra}) as r:
                         r.raise_for_status()
                         async for linha in r.aiter_lines():
                             if not linha.strip():
@@ -635,7 +693,8 @@ def main() -> None:
     ESTADO["model"] = a.model if (a.model in nomes or not nomes) else nomes[0]
     if nomes and a.model not in nomes:
         print(f"[aviso] Modelo {a.model} não encontrado; usando {ESTADO['model']}. Rode: ollama pull {a.model}")
-    print(f"\n  J.A.R.V.I.S. HUD em http://127.0.0.1:{a.port}  (modelo: {ESTADO['model']})\n")
+    print(f"\n  J.A.R.V.I.S. HUD em http://127.0.0.1:{a.port}  (modelo: {ESTADO['model']})")
+    print("  Carregando o cérebro na memória (aguarde a mensagem 'Cérebro carregado')...\n", flush=True)
     threading.Thread(target=_pre_carregar, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
 
