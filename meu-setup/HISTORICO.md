@@ -86,6 +86,13 @@ rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)
   OpenAI com JARVIS_CEREBRO=openai) e audição pelo **reconhecimento do Edge** (botão "Audição" alterna p/ Whisper).
 - Testado com servidor falso no formato OpenAI: chamada de ferramenta + resposta em fluxo OK.
 
+## ✅ Funcionando no Windows (10/12)
+- Com Groq (via `configurar-nuvem.ps1`), audição e voz do Edge e o HUD de bolha: o usuário confirmou
+  "ESTÁ FLUIDO, perfeito". Para abrir nas próximas vezes: `powershell -ExecutionPolicy Bypass -File .\jarvis-hud.ps1`.
+- A chave da Groq apareceu no chat (sessão compartilhada); o usuário optou por mantê-la. Se surgir erro de limite
+  ou uso estranho, revogar em console.groq.com e rodar `configurar-nuvem.ps1` com uma nova.
+- Próximas ideias: levar o visual de bolha + Groq para o iPhone; iniciar o Jarvis junto com o Windows.
+
 ## Limitações combinadas
 - O iPhone não escuta com a tela bloqueada ("Hey Jarvis" sem abrir o app não é possível na web).
 - O computador precisa ficar ligado; a velocidade depende dele (melhor com Mac M-series ou GPU NVIDIA).
