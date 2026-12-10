@@ -26,6 +26,16 @@ Clique na tela, permita o microfone e diga "Jarvis, ...". Exemplos: "abra o YouT
 "liste meus Downloads". Comandos e alterações em arquivos aparecem numa janela e só rodam se você disser "sim".
 Precisa de ~16 GB de RAM para o qwen3.5:9b (use `-Modelo qwen3.5:4b` se ficar lento).
 
+**O que mais dá para pedir** (a bolha se transforma: número grande, gráfico, contagem, mapa, imagem):
+- PC: "aumenta o volume", "volume em 30", "muta", "pausa a música", "próxima música", "brilho em 70",
+  "tira um print", "bloqueia o computador", "desliga/reinicia o computador" (pede autorização).
+- Rotina: "timer de 5 minutos", "me lembre de beber água em 20 minutos", "me lembre da reunião às 15:30",
+  "anote: comprar pão", "leia minhas anotações", "lembre que meu time é o Flamengo" (o Jarvis guarda), "cancele os lembretes".
+- Tela: "o que tem na minha tela?", "leia o erro da minha tela" (captura a tela e usa um modelo com visão: Groq/Gemini).
+- Ao vivo: "notícias de tecnologia", "quanto está o dólar?", "cotação do bitcoin", "mostra o mapa de Lisboa",
+  "que horas são?", "resuma a página g1.globo.com", "traduza para o inglês: ...".
+Botão **Sons** no rodapé liga/desliga os efeitos sonoros. Memória, anotações e lembretes ficam em `~/.jarvis_hud`.
+
 ### Deixar o Jarvis rápido (cérebro na nuvem, opcional)
 Sem placa de vídeo, o cérebro local é lento. Com a **Groq** (grátis, com limite diário) ele responde em ~1 s:
 Jeito fácil: `powershell -ExecutionPolicy Bypass -File .\configurar-nuvem.ps1` e cole a chave quando pedir

@@ -93,6 +93,20 @@ rodando **localmente** com o OpenJarvis, usável **no computador (Mac e Windows)
   ou uso estranho, revogar em console.groq.com e rodar `configurar-nuvem.ps1` com uma nova.
 - Próximas ideias: levar o visual de bolha + Groq para o iPhone; iniciar o Jarvis junto com o Windows.
 
+## HUD v2: mais funções e mais dinâmico (10/12)
+- Pedido: painéis/imagens não apareciam; texto ilegível sobre o cromo; mais funções e interface toda dinâmica.
+- Causa dos painéis: o modelo respondia em texto sem chamar a ferramenta. Agora um **pré-roteador** no servidor
+  executa direto os pedidos claros (mostrar/quem foi, clima, status, volume, música, print, timer, tela, cotações,
+  notícias, mapa, horas) e o modelo só narra. Erro "tool_use_failed" da Groq: tenta de novo, depois sem ferramentas.
+- Legibilidade: com texto dentro, a face da bolha vira vidro fosco claro e o cromo fica só na borda.
+- Novas ferramentas: controlar_pc, desligar_pc (autorização), ver_tela (visão), memoria, notas, lembrete, timer,
+  cancelar_avisos, noticias (Bing/Google com imagens), cotacoes (AwesomeAPI + gráfico 30 dias), resumir_pagina, mostrar_mapa.
+- Dinamismo: bolha vira destaque (ícone, números, gráfico, contagem, relógio), mapa e imagem; fala do usuário escrita
+  ao vivo; palavras acendem conforme a voz fala; linha do tempo das ações; sons sutis; partículas e ondas; números
+  e paralaxe animados; chips de timers/lembretes no topo com alarme falado.
+- Testado no contêiner com nuvem falsa + Playwright (sem erros). Não testável aqui: internet real (Wikipédia,
+  notícias, cotações, mapas), captura de tela e volume/brilho do Windows.
+
 ## Limitações combinadas
 - O iPhone não escuta com a tela bloqueada ("Hey Jarvis" sem abrir o app não é possível na web).
 - O computador precisa ficar ligado; a velocidade depende dele (melhor com Mac M-series ou GPU NVIDIA).
